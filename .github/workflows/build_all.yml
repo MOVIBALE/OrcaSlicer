@@ -1,6 +1,8 @@
 name: Build all
 
 on:
+  push:
+    branches: [Min/v2.4.2-u1-timelapse-mixed-nozzle]
   schedule:
     - cron: '17 20 * * *' # everyday 4:17 (Beijing time, UTC+8)
 
@@ -26,14 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Deprecate 20.04appimage
-          # - os: ubuntu-20.04
-          - os: ubuntu-24.04
-          - os: windows-2022
-          # macOS 15 Sequoia (Darwin 24.x). Do not use macos-latest; pin the image.
-          - os: macos-15
-            arch: arm64
+        include: ${{ fromJSON(github.repository == 'Snapmaker/OrcaSlicer' && '[{"os":"ubuntu-24.04"},{"os":"windows-2022"},{"os":"macos-15","arch":"arm64"}]' || '[{"os":"windows-2022"}]') }}
     uses: ./.github/workflows/build_check_cache.yml
     with:
       os: ${{ matrix.os }}
@@ -42,7 +37,7 @@ jobs:
     secrets: inherit
   flatpak:
     name: "Flatpak"
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.build-deps-only }}
+    if: ${{ github.repository == 'Snapmaker/OrcaSlicer' && (github.event_name != 'workflow_dispatch' || !inputs.build-deps-only) }}
     concurrency:
       group: flatpak-${{ matrix.variant.arch }}-${{ github.ref }}
       cancel-in-progress: false

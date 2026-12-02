@@ -15810,3 +15810,1279 @@ msgstr "参与冷却降速的悬垂阈值"
 
 msgid "Decide which overhang part join the cooling function to slow down the speed. Expressed as percentage which indicates how much width of the line is without support from the lower layer. 100% means forcing cooling for all outer wall no matter how much overhang degree."
 msgstr "决定哪部分悬垂结构参与冷却降速。以线宽无下层支撑的比例表示。100% 表示无论悬垂程度如何，所有外墙都强制参与冷却降速。"
+
+msgid "Selected filament"
+msgstr ""
+
+#, c-format, boost-format
+msgid "/ %d"
+msgstr ""
+
+msgid ""
+"Snapmaker Orca will terminate because of running out of memory.It may be a "
+"bug. It will be appreciated if you report the issue to our team."
+msgstr ""
+
+msgid ""
+"Failed to install Web UI resources. Some features may not work correctly.\n"
+"Please check disk space and file permissions, then restart the application."
+msgstr ""
+
+msgid ""
+"Failed to update Web UI resources. The application will continue using the "
+"previous version."
+msgstr ""
+
+msgid "import failed!"
+msgstr ""
+
+msgid ""
+"The version of Snapmaker Orca is too low and needs to be updated to the "
+"latest version before it can be used normally"
+msgstr ""
+
+#, c-format, boost-format
+msgid "request to server update soft fail with body:%s,error:%s,status:%d"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Mixed Filament %d"
+msgstr ""
+
+msgid "Delete this filament"
+msgstr ""
+
+msgid "Snapmaker Orca is Based on Orca Slicer"
+msgstr ""
+
+msgid "Snapmaker Orca "
+msgstr ""
+
+msgid "Export application logs as ZIP file"
+msgstr ""
+
+msgid "Recent projects"
+msgstr ""
+
+msgid "downloading the model"
+msgstr ""
+
+#, c-format, boost-format
+msgid "The downloaded file '%s' is not a valid 3MF project file."
+msgstr ""
+
+msgid "Invalid File"
+msgstr ""
+
+msgid "No logs found."
+msgstr ""
+
+msgid "Save logs as ZIP file"
+msgstr ""
+
+msgid "Logs exported successfully."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Failed to export logs: %s"
+msgstr ""
+
+msgid ""
+"The .gcode.3mf file contains no G-code data. Please slice it with Snapmaker "
+"Orca and export a new .gcode.3mf file."
+msgstr ""
+
+msgid "select file"
+msgstr ""
+
+msgid "UpLoad Failed"
+msgstr ""
+
+msgid " has already been uploaded"
+msgstr ""
+
+msgid "UpLoad Successfully"
+msgstr ""
+
+msgid "Save file"
+msgstr ""
+
+msgid " download failed"
+msgstr ""
+
+msgid "DownLoad Failed"
+msgstr ""
+
+msgid " has already been downloaded"
+msgstr ""
+
+msgid "DownLoad Successfully"
+msgstr ""
+
+msgid "setting failed"
+msgstr ""
+
+msgid "Print Job Setting"
+msgstr ""
+
+msgid "Create Failed"
+msgstr ""
+
+msgid "Machine Disconnected"
+msgstr ""
+
+msgid "The target machine model has been detected as"
+msgstr ""
+
+msgid "Please bind the nozzle information"
+msgstr ""
+
+msgid "Nozzle Bind"
+msgstr ""
+
+msgid "The target machine model has not been detected. Please bind manually."
+msgstr ""
+
+msgid "Machine Bind"
+msgstr ""
+
+msgid ""
+"Updating your Snapmaker Orca could enable all functionality in the 3MF file."
+msgstr ""
+
+msgid "Add Color"
+msgstr ""
+
+msgid ""
+"Pick from the current filament gamut. The dialog previews the closest 2-"
+"color, 3-color, or 4-color FilamentMixer recipe before it is added."
+msgstr ""
+
+msgid "Hex"
+msgstr ""
+
+msgid ""
+"Enter a hex color like #00FF88. The picker will snap to the closest "
+"supported FilamentMixer color."
+msgstr ""
+
+msgid ""
+"Classic color picker. The result will snap to the closest supported "
+"FilamentMixer color."
+msgstr ""
+
+msgid ""
+"Minimum percent for each participating color. Higher values block highly "
+"skewed mixes."
+msgstr ""
+
+msgid "Requested"
+msgstr ""
+
+msgid "Creates"
+msgstr ""
+
+msgid "Exact preset mixes"
+msgstr ""
+
+msgid "Matching closest supported mix..."
+msgstr ""
+
+msgid "Calculating closest supported mix..."
+msgstr ""
+
+#, c-format, boost-format
+msgid "%d%% min"
+msgstr ""
+
+msgid "Use a valid hex color like #00FF88."
+msgstr ""
+
+msgid "No supported 2-color, 3-color, or 4-color recipe found."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Matching %s..."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Requested %s, closest recipe delta: %.2f"
+msgstr ""
+
+msgid ""
+"Unable to create a color mix from the current physical filament colors "
+"within the selected range."
+msgstr ""
+
+msgid "settings"
+msgstr ""
+
+msgid "Connect to printer"
+msgstr ""
+
+msgid "The machine has been connected and is currently in working mode"
+msgstr ""
+
+msgid "Mixed Filaments"
+msgstr ""
+
+msgid "Add Gradient"
+msgstr ""
+
+msgid "Add Pattern"
+msgstr ""
+
+msgid ""
+"Unable to create a color match from the current physical filament colors."
+msgstr ""
+
+msgid "Pellet Configuration"
+msgstr ""
+
+msgid "Gradient Mix Weights"
+msgstr ""
+
+msgid "Pick a point in the gradient map to control multi-filament mix."
+msgstr ""
+
+msgid "Click to choose a physical filament color"
+msgstr ""
+
+msgid ""
+"Manual repeating pattern. Digits 1-9 for filament IDs 1-9. Use [N] for IDs "
+">= 10 (e.g. [12]). Use commas to define per-perimeter groups, e.g. 12,21. "
+"Example: 11112222, 12,21, or 1234."
+msgstr ""
+
+msgid ""
+"Positive bias recesses the second filament in the pair; negative bias "
+"recesses the first filament.\n"
+"\n"
+"The color chip shows which filament the current value affects.\n"
+"\n"
+"Grouped wall patterns and Local-Z dithering ignore it."
+msgstr ""
+
+msgid "Bias"
+msgstr ""
+
+msgid "Limit Local-Z"
+msgstr ""
+
+msgid ""
+"Store a per-color Local-Z cadence cap. It applies when Local-Z dithering "
+"mode is enabled in print settings."
+msgstr ""
+
+msgid "Max sublayers"
+msgstr ""
+
+msgid ""
+"Maximum number of Local-Z sublayers this color may use before its cadence "
+"repeats."
+msgstr ""
+
+#, c-format, boost-format
+msgid "%d-color layer cycle"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Simple %d%%/%d%%"
+msgstr ""
+
+#, c-format, boost-format
+msgid "%d%%/%d%%"
+msgstr ""
+
+msgid "None (Selected)"
+msgstr ""
+
+msgid "Mixed Nozzle"
+msgstr "混合口径"
+
+msgid "Open mixed nozzle workstation"
+msgstr "打开混合口径工作站"
+
+msgid "Mixed layer"
+msgstr "混合层高"
+
+msgid "Inner"
+msgstr "内墙"
+
+msgid "Solid"
+msgstr ""
+
+msgid "Same layer"
+msgstr ""
+
+msgid ""
+"No mixed filaments yet. Use Add Gradient, Add Pattern, or Add Color to "
+"create one."
+msgstr ""
+
+msgid "(Pattern)"
+msgstr ""
+
+msgid "(Color)"
+msgstr ""
+
+msgid "Drag to reorder mixed filaments in this panel."
+msgstr ""
+
+msgid "Delete mixed filament"
+msgstr ""
+
+msgid "Click to edit automatic mixed filament settings (saved as custom)."
+msgstr ""
+
+msgid "Click to expand/retract mixed filament settings"
+msgstr ""
+
+msgid ""
+"The target mixed filament uses this physical filament as a component. "
+"Merging will remove this physical filament and may invalidate the mixed "
+"filament. Continue?"
+msgstr ""
+
+msgid "Shortcut for Printer settings > Extruder nozzle diameter."
+msgstr "打印机设置 > Extruder 喷嘴直径的快捷入口。"
+
+msgid "Left Nozzle"
+msgstr ""
+
+msgid "Right Nozzle"
+msgstr ""
+
+msgid ""
+"This project was created with an Snapmaker Orca and uses infill rotation "
+"template settings that may not work properly with your current infill "
+"pattern. This could result in weak support or print quality issues."
+msgstr ""
+
+msgid "(unknown)"
+msgstr ""
+
+#, c-format, boost-format
+msgid ""
+"Using %d physical filaments will create %d auto-generated gradients.\n"
+"Do you want to create them now?"
+msgstr ""
+
+msgid "Auto gradients"
+msgstr ""
+
+msgid "Mixed Nozzle Workstation"
+msgstr "混合口径工作站"
+
+#. TRN: These are mixed-nozzle preset strategies, not color mixing strategies.
+msgid "Same layer: feature tools and line widths"
+msgstr "同层高：特征喷嘴和线宽"
+
+msgid "Mixed layer: sparse infill only"
+msgstr "混合层高：仅稀疏填充"
+
+msgid "Mixed layer: sparse infill + inner walls"
+msgstr "混合层高：稀疏填充 + 内墙"
+
+msgid "Mixed layer: full internal features (experimental)"
+msgstr "混合层高：全部内部特征（实验）"
+
+msgid ""
+"Choose the high-level mixed nozzle strategy. Same-layer mode keeps one layer "
+"height. Mixed-layer modes keep outer walls fine and combine selected "
+"internal features for the coarse nozzle."
+msgstr ""
+"选择混合口径的总体策略。同层高模式保持统一层高。混合层高模式保持外墙细层高，"
+"并将选中的内部特征合并给粗喷嘴打印。"
+
+msgid "Quick Plan"
+msgstr "快速方案"
+
+msgid "Logical tool"
+msgstr "逻辑工具"
+
+msgid "Physical head"
+msgstr "物理头"
+
+msgid ""
+"Nozzle diameters are read from native Printer settings > Extruder. The "
+"workstation writes logical slicer tools. U1 physical head order is shown "
+"only as a reference and does not change the printer mapping table."
+msgstr ""
+"喷嘴直径读取自原生的打印机设置 > Extruder。工作站写入的是切片器逻辑工具。U1 "
+"物理头顺序仅作为参考显示，不会改变打印机映射表。"
+
+msgid "Nozzle Map"
+msgstr "喷嘴映射"
+
+msgid "Default (use inner wall tool)"
+msgstr "默认（使用内墙喷嘴）"
+
+msgid "Feature Assignment"
+msgstr "特征分配"
+
+msgid "Combine sparse infill"
+msgstr "合并稀疏填充"
+
+msgid "Combine inner walls"
+msgstr "合并内墙"
+
+msgid "Combine internal solid infill"
+msgstr "合并内部实心填充"
+
+#. TRN: In mixed-nozzle printing, "coarse" means the larger nozzle feature, not rough print quality.
+msgid "Auto coarse layer height"
+msgstr "自动粗层高"
+
+msgid "Manual coarse layer height"
+msgstr "手动粗层高"
+
+msgid "Layer Combining"
+msgstr "层高合并"
+
+msgid "Validation"
+msgstr "校验"
+
+msgid ""
+"All configured nozzle diameters are the same. Change Printer settings > "
+"Extruder N to enable mixed-nozzle width differences."
+msgstr ""
+"当前配置的喷嘴直径全部相同。请在打印机设置 > Extruder N 中修改喷嘴直径，才能"
+"启用混合口径线宽差异。"
+
+msgid "Same-layer mode is selected. The slicer will not merge feature layers."
+msgstr "已选择同层高模式。切片器不会合并特征层。"
+
+msgid "cannot combine: target height is less than two fine layers"
+msgstr "无法合并：目标高度小于两个细层"
+
+msgid ""
+"No layer-combined feature is enabled; applying this plan will use same-layer "
+"mode."
+msgstr "没有启用任何跨层合并特征；应用此方案时会使用同层高模式。"
+
+msgid ""
+"Top and bottom surfaces are not intentionally merged in this workstation "
+"version."
+msgstr "当前工作站版本不会主动合并顶面和底面。"
+
+#, c-format, boost-format
+msgid "Physical %d"
+msgstr "物理 %d"
+
+msgid "Changing the region will log out your account and restart.\n"
+msgstr ""
+
+msgid "Change Region"
+msgstr ""
+
+msgid "Switching the region requires application restart.\n"
+msgstr ""
+
+msgid "Enable dark mode"
+msgstr ""
+
+msgid "Machine Filament"
+msgstr ""
+
+msgid ""
+"ESP32 Timelapse Box Smooth mode generates a prime tower on every captured "
+"layer. It increases material use and print time, and cannot be disabled "
+"while Smooth mode is selected."
+msgstr ""
+"ESP32 延时摄影盒子的平滑模式会在每个拍摄层生成稳定塔，因此会增加耗材用量和打"
+"印时间；选择平滑模式后不能关闭稳定塔。"
+
+msgid "Prime tower required"
+msgstr "需要稳定塔"
+
+msgid "ESP32 Timelapse Box"
+msgstr "ESP32 延时摄影盒子"
+
+msgid "Keep color"
+msgstr ""
+
+msgid "Add this cluster color as a new filament."
+msgstr ""
+
+msgid ""
+"Your system is missing H.264 codecs for GStreamer, which are required to "
+"play video.  (Try installing the gstreamer1.0-plugins-bad or gstreamer1.0-"
+"libav packages, then restart Snapmaker Orca?)"
+msgstr ""
+
+msgid "Log out"
+msgstr ""
+
+msgid ""
+"Step 1, please confirm Snapmaker Orca and your printer are in the same LAN."
+msgstr ""
+
+msgid ""
+"Step 2, if the IP and Access Code below are different from the actual values "
+"on your printer, please correct them."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Flutter resource download failed: %s"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Profiles resource download failed: %s"
+msgstr ""
+
+#, c-format, boost-format
+msgid ""
+"request to server update web resource fail with body:%s,error:%s,status:%d"
+msgstr ""
+
+#, c-format, boost-format
+msgid ""
+"request to server update preset resource fail with body:%s,error:%s,status:%d"
+msgstr ""
+
+msgid "needed, but current version is "
+msgstr ""
+
+msgid "Snapmaker Orca"
+msgstr ""
+
+msgid "Update web resources"
+msgstr ""
+
+msgid ""
+"ESP32 Timelapse Box is enabled by the printer profile, but no frame command "
+"is configured. Configure esp32_timelapse_gcode before slicing."
+msgstr ""
+"打印机预设已启用 ESP32 延时摄影盒子，但未配置拍摄命令。请先配置 "
+"esp32_timelapse_gcode 再进行切片。"
+
+msgid ""
+"ESP32 Timelapse Box dwell must be at least 2000 ms so polling and camera "
+"exposure complete before printing resumes."
+msgstr ""
+"ESP32 延时摄影盒子的等待时间必须至少为 2000 ms，以确保轮询和相机曝光在继续打"
+"印前完成。"
+
+msgid ""
+"ESP32 Timelapse Box Smooth mode requires an explicit park position inside "
+"the printable area and outside bed exclusion areas."
+msgstr ""
+"ESP32 延时摄影盒子的平滑模式要求明确设置停靠位置，且该位置必须位于可打印区域"
+"内并避开热床禁入区。"
+
+msgid ""
+"ESP32 Timelapse Box Smooth mode does not have enough Z clearance to park "
+"safely."
+msgstr "ESP32 延时摄影盒子的平滑模式没有足够的 Z 轴净空来安全停靠。"
+
+msgid ""
+"Smooth timelapse prime tower overlaps the model. Move the prime tower before "
+"slicing."
+msgstr "平滑延时摄影的稳定塔与模型重叠。请移动稳定塔后再切片。"
+
+msgid "Smooth timelapse failed to generate a usable prime tower."
+msgstr "平滑延时摄影无法生成可用的稳定塔。"
+
+msgid ""
+"Smooth timelapse requires the generated prime tower inside the printable "
+"area."
+msgstr "平滑延时摄影要求实际生成的稳定塔完整位于可打印区域内。"
+
+msgid ""
+"Smooth timelapse generated prime tower overlaps a bed exclusion area. Move "
+"the prime tower before slicing."
+msgstr "平滑延时摄影实际生成的稳定塔进入了热床禁入区。请移动稳定塔后再切片。"
+
+msgid ""
+"ESP32 Timelapse Box Smooth-mode park position must be inside the active "
+"plate and outside bed exclusion areas."
+msgstr ""
+"ESP32 延时摄影盒子的平滑模式停靠位置必须位于当前打印盘内并避开热床禁入区。"
+
+msgid ""
+"ESP32 Timelapse Box Smooth-mode park position overlaps the prime tower. Move "
+"the park position or prime tower before slicing."
+msgstr ""
+"ESP32 延时摄影盒子的平滑模式停靠位置与稳定塔重叠。请移动停靠位置或稳定塔后再"
+"切片。"
+
+msgid ""
+"Smooth timelapse generated prime tower overlaps the model. Move the prime "
+"tower before slicing."
+msgstr "平滑延时摄影实际生成的稳定塔与模型重叠。请移动稳定塔后再切片。"
+
+msgid ""
+"ESP32 Timelapse Box Smooth-mode park position overlaps the model. Move the "
+"park position before slicing."
+msgstr ""
+"ESP32 延时摄影盒子的平滑模式停靠位置与模型重叠。请移动停靠位置后再切片。"
+
+msgid ""
+"Progressive timelapse requires a Klipper printer profile with ESP32 "
+"Timelapse Box support."
+msgstr "渐进绘制延时摄影需要使用支持 ESP32 延时摄影盒子的 Klipper 打印机预设。"
+
+msgid "Progressive timelapse target frames must be between 2 and 1000."
+msgstr "渐进绘制目标帧数必须介于 2 和 1000 之间。"
+
+msgid ""
+"Smooth timelapse is not supported with spiral vase mode because it requires "
+"a prime tower."
+msgstr "平滑延时摄影需要稳定塔，因此不支持螺旋花瓶模式。"
+
+msgid "Smooth timelapse requires the prime tower inside the printable area."
+msgstr "平滑延时摄影要求稳定塔完整位于可打印区域内。"
+
+msgid ""
+"Progressive timelapse is not supported when \"by object\" sequence is "
+"enabled."
+msgstr "启用逐件打印顺序时不支持渐进绘制延时摄影。"
+
+msgid "Detour and avoid to travel across wall which may cause blob on surface"
+msgstr ""
+
+msgid ""
+"Bed temperature for layers except the initial one. A value of 0 means the "
+"filament does not support printing on the Graphic Effect Plate."
+msgstr ""
+
+msgid ""
+"Bed temperature of the initial layer. A value of 0 means the filament does "
+"not support printing on the Graphic Effect Plate."
+msgstr ""
+
+msgid ""
+"This option sets the max point for the allowed bed mesh area. Due to the "
+"probe's XY offset, most printers are unable to probe the entire bed. To "
+"ensure the probe point does not go outside the bed area, the minimum and "
+"maximum points of the bed mesh should be set appropriately. Snapmaker_Orca "
+"ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not "
+"exceed these min/max points. This information can usually be obtained from "
+"your printer manufacturer. The default setting is (99999, 99999), which "
+"means there are no limits, thus allowing probing across the entire bed."
+msgstr ""
+
+msgid "Filament multi colors"
+msgstr ""
+
+msgid ""
+"Serialized filament color sequence. Multiple colors are separated by '|'."
+msgstr ""
+
+msgid "Filament color display mode"
+msgstr ""
+
+msgid "Filament color display mode: 0 for split colors, 1 for gradient."
+msgstr ""
+
+msgid "small thumb"
+msgstr ""
+
+msgid "first small thumb"
+msgstr ""
+
+msgid "big thumb"
+msgstr ""
+
+msgid "first big thumb"
+msgstr ""
+
+msgid ""
+"It will use the M109 instead of M104 T[target] after changing tools if this "
+"is set to true"
+msgstr ""
+
+msgid "Inner wall combination"
+msgstr "内墙合并"
+
+msgid ""
+"Automatically combine inner walls of several fine layers and print them "
+"together at a larger layer height. Outer walls are still printed at the "
+"original fine layer height."
+msgstr "自动合并若干细层的内墙，并用更大的层高一起打印。外墙仍保持原始细层高。"
+
+msgid "Mixed nozzle mode"
+msgstr "混合口径模式"
+
+msgid ""
+"Select how mixed nozzle slicing handles feature heights.\n"
+"\n"
+"Same layer keeps all features on the current layer height while allowing "
+"outer walls, inner walls, and infill to use different tool/line-width "
+"settings.\n"
+"\n"
+"Mixed layer keeps outer walls on the current fine layer height and combines "
+"inner walls and sparse infill over several fine layers for the coarse nozzle."
+msgstr ""
+"选择混合口径切片如何处理特征层高。\n"
+"\n"
+"同层高会让所有特征保持当前层高，同时允许外墙、内墙和填充使用不同工具/线宽设"
+"置。\n"
+"\n"
+"混合层高会让外墙保持当前细层高，并将内墙和稀疏填充跨多个细层合并给粗喷嘴打"
+"印。"
+
+msgid "Same layer, different line widths"
+msgstr "同层高，不同线宽"
+
+msgid "Mixed layer, different line widths"
+msgstr "混合层高，不同线宽"
+
+msgid ""
+"For mixed-layer nozzle printing, combine sparse infill from several fine "
+"layers and print it once with the coarse nozzle. Outer walls remain on the "
+"original fine layer height."
+msgstr ""
+"用于混合层高口径打印：将若干细层的稀疏填充合并，并由粗喷嘴一次打印。外墙保持"
+"原始细层高。"
+
+msgid ""
+"For mixed-layer nozzle printing, combine inner walls from several fine "
+"layers and print them once with the coarse nozzle. This is experimental and "
+"should be verified on simple models first."
+msgstr ""
+"用于混合层高口径打印：将若干细层的内墙合并，并由粗喷嘴一次打印。此功能为实验"
+"项，应先在简单模型上验证。"
+
+msgid ""
+"For mixed-layer nozzle printing, combine internal solid infill from several "
+"fine layers and print it once with the coarse nozzle. Top and bottom "
+"surfaces are not intended for this experimental option."
+msgstr ""
+"用于混合层高口径打印：将若干细层的内部实心填充合并，并由粗喷嘴一次打印。此实"
+"验选项不用于顶面和底面。"
+
+msgid ""
+"Automatically choose the coarse feature layer height from the selected "
+"coarse nozzle. The default target is half of the coarse nozzle diameter, "
+"limited by the coarse extruder max layer height when it is set."
+msgstr ""
+"根据所选粗喷嘴自动选择粗特征层高。默认目标为粗喷嘴直径的一半；如果设置了粗挤"
+"出机最大层高，则会受其限制。"
+
+#. TRN: In mixed-nozzle printing, "coarse" means the larger nozzle feature, not rough print quality.
+msgid "Coarse layer height"
+msgstr "粗层高"
+
+msgid ""
+"Manual target layer height for coarse mixed-nozzle features. The slicer "
+"converts this value to an integer multiple of the current fine layer height."
+msgstr "粗混合口径特征的手动目标层高。切片器会将此值转换为当前细层高的整数倍。"
+
+msgid "Auto mixed nozzle layer ratio"
+msgstr "自动混合口径层高倍率"
+
+msgid ""
+"Automatically derive the fine-layer count for mixed-layer printing from the "
+"selected outer-wall nozzle diameter and the coarse feature nozzle diameter. "
+"For example, 0.2 mm outer walls with 0.8 mm inner walls or infill use a 4-"
+"layer ratio. Disable this to use the manual ratio below."
+msgstr ""
+"根据所选外墙喷嘴直径和粗特征喷嘴直径，自动推导混合层高打印需要合并的细层数。"
+"例如，0.2 mm 外墙配 0.8 mm 内墙或填充会使用 4 层倍率。关闭此项可使用下面的手"
+"动倍率。"
+
+msgid "Manual mixed nozzle layer height ratio"
+msgstr "手动混合口径层高倍率"
+
+msgid ""
+"Manual fine-layer count to combine for inner walls and sparse infill when "
+"Mixed nozzle mode is set to Mixed layer and automatic ratio is disabled. For "
+"example, 2 turns two 0.10 mm outer-wall layers into one 0.20 mm inner-wall/"
+"infill layer. The result is still clamped by the selected coarse nozzle "
+"diameter."
+msgstr ""
+"当混合口径模式设为混合层高且自动倍率关闭时，手动设置内墙和稀疏填充要合并的细"
+"层数。例如，2 会把两层 0.10 mm 外墙层变成一层 0.20 mm 内墙/填充层。结果仍会受"
+"所选粗喷嘴直径限制。"
+
+msgid "Inner wall combination - Max layer height"
+msgstr ""
+
+msgid ""
+"Maximum layer height for combined inner walls.\n"
+"\n"
+"For mixed nozzle printing, set this to the coarse nozzle layer height, for "
+"example 0.2 mm when outer walls use 0.1 mm layers."
+msgstr ""
+
+msgid "Supports ESP32 Timelapse Box"
+msgstr "支持 ESP32 延时摄影盒子"
+
+msgid ""
+"Adds an ESP32 Timelapse Box frame trigger whenever timelapse is enabled on "
+"this Klipper printer. The printer's native timelapse command remains active."
+msgstr ""
+"在此 Klipper 打印机启用延时摄影时，额外触发 ESP32 延时摄影盒子。打印机原生延"
+"时摄影命令仍会保持启用。"
+
+msgid "ESP32 Timelapse Box G-code"
+msgstr "ESP32 延时摄影盒子 G-code"
+
+msgid ""
+"G-code command emitted by the slicer when the ESP32 Timelapse Box should "
+"capture a frame."
+msgstr "切片器要求 ESP32 延时摄影盒子拍摄一帧时输出的 G-code 命令。"
+
+msgid "ESP32 Timelapse Box park X"
+msgstr "ESP32 延时摄影盒子停靠 X"
+
+msgid ""
+"Explicit X position used by Smooth mode before triggering the ESP32 "
+"Timelapse Box."
+msgstr "平滑模式触发 ESP32 延时摄影盒子前使用的明确 X 停靠位置。"
+
+msgid "ESP32 Timelapse Box park Y"
+msgstr "ESP32 延时摄影盒子停靠 Y"
+
+msgid ""
+"Explicit Y position used by Smooth mode before triggering the ESP32 "
+"Timelapse Box."
+msgstr "平滑模式触发 ESP32 延时摄影盒子前使用的明确 Y 停靠位置。"
+
+msgid "ESP32 Timelapse Box travel speed"
+msgstr "ESP32 延时摄影盒子移动速度"
+
+msgid ""
+"Travel feedrate used to move to the ESP32 Timelapse Box Smooth-mode park "
+"position."
+msgstr "移动到 ESP32 延时摄影盒子平滑模式停靠位置时使用的进给速度。"
+
+msgid "ESP32 Timelapse Box dwell"
+msgstr "ESP32 延时摄影盒子等待时间"
+
+msgid ""
+"Dwell time after each ESP32 Timelapse Box frame command. It must be at least "
+"2000 ms so polling and camera exposure complete before printing resumes."
+msgstr ""
+"每次 ESP32 延时摄影盒子拍照命令后的等待时间。该值必须至少为 2000 ms，以确保轮"
+"询和相机曝光在继续打印前完成。"
+
+msgid ""
+"Filament to print outer walls. Set to Default to use the Walls filament."
+msgstr ""
+
+msgid "Dithering cadence height A"
+msgstr ""
+
+msgid ""
+"Layer height contribution of component A for dithering virtual filaments. "
+"Set to 0 to use normal 1-layer A / 1-layer B alternation.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Dithering cadence height B"
+msgstr ""
+
+msgid ""
+"Layer height contribution of component B for dithering virtual filaments. "
+"Set to 0 to use normal 1-layer A / 1-layer B alternation.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Height-weighted cadence"
+msgstr ""
+
+msgid ""
+"Enable height-weighted cadence for mixed filaments. Limitation: only one "
+"height-weighted mixed color should be present at a given Z plane, because "
+"independent per-color layer heights are not supported and the resulting "
+"layer height applies to the whole plane. When disabled, layer-cycle cadence "
+"is used.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Local-Z lower height bound"
+msgstr ""
+
+msgid ""
+"Lower bound used when Local-Z mixed-filament dithering chooses per-color "
+"sublayer heights.\n"
+"\n"
+"Smaller values let Local-Z use thinner sublayers for a color when needed.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Local-Z upper height bound"
+msgstr ""
+
+msgid ""
+"Upper bound used when Local-Z mixed-filament dithering chooses per-color "
+"sublayer heights.\n"
+"\n"
+"Larger values let Local-Z use thicker sublayers for a color when needed.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Advanced dithering"
+msgstr ""
+
+msgid ""
+"Distribute mixed filament layer-cycle cadence using an advanced ordered "
+"dithering pattern instead of a simple contiguous A-then-B run. This can "
+"reduce visible striping for some hues.\n"
+"\n"
+"This is an even more experimental mode and the perceived color may differ "
+"from normal dithering for the same filament pair and ratio.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Pointillisme pixel size"
+msgstr ""
+
+msgid ""
+"Length of one pointillisme segment along an extrusion path for same-layer "
+"pointillisme mode. Set to 0 to use automatic nozzle-based sizing.\n"
+"\n"
+"Warning: Same-layer pointillisme is extremely experimental and may produce "
+"unusable results."
+msgstr ""
+
+msgid "Pointillisme line gap"
+msgstr ""
+
+msgid ""
+"Optional non-extruded spacing between adjacent pointillisme segments. "
+"Increase carefully to improve separation and print quality.\n"
+"\n"
+"Warning: Same-layer pointillisme is extremely experimental and may produce "
+"unusable results."
+msgstr ""
+
+msgid "Enable mixed filament bias"
+msgstr ""
+
+msgid ""
+"Show and apply the per-row mixed filament Bias control.\n"
+"\n"
+"When enabled, the selected filament in a mixed pair is recessed slightly so "
+"the other component becomes more visible.\n"
+"\n"
+"Bias is ignored for grouped wall patterns, same-layer pointillisme, and "
+"Local Z dithering."
+msgstr ""
+
+msgid "Selective Expansion contraction"
+msgstr ""
+
+msgid ""
+"XY offset applied to mixed-filament painted regions before region "
+"assignment.\n"
+"\n"
+"Positive values contract the mixed zone inward. Negative values expand it "
+"outward.\n"
+"\n"
+"This applies to mixed filament usage in layer cadence, height cadence, same-"
+"layer pointillisme, and local Z dithering."
+msgstr ""
+
+msgid "Collapse same-color mixed regions"
+msgstr ""
+
+msgid ""
+"Merge ordinary mixed-filament painted regions into a single area when they "
+"resolve to the same physical filament on a layer.\n"
+"\n"
+"This improves continuity for adjacent same-color areas.\n"
+"\n"
+"Subdivide Mix Layer disables this behavior, and gradient mixed regions also "
+"bypass it because they use the Local-Z pipeline."
+msgstr ""
+
+msgid "Mixed filament custom definitions"
+msgstr ""
+
+msgid ""
+"Serialized custom mixed filament rows.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Dithering Z step size"
+msgstr ""
+
+msgid ""
+"Layer height used in Z zones painted with dithering (mixed virtual "
+"filaments). Set to 0 to keep normal layer height in those zones.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Material"
+msgstr ""
+
+msgid ""
+"Experimental. Apply Local-Z thinning across whole mixed-color regions "
+"instead of limiting the effect strictly to painted mixed masks.\n"
+"\n"
+"Only available when Subdivide Mix Layer is enabled."
+msgstr ""
+
+msgid ""
+"Experimental. When Subdivide Mix Layer is enabled, also apply the same "
+"subdivision to infill inside mixed-color areas.\n"
+"\n"
+"This is enabled automatically with Subdivide Mix Layer. Turn it off to keep "
+"infill on the normal layer height.\n"
+"\n"
+"It can improve internal color mixing, but may add toolchanges and affect "
+"infill behavior."
+msgstr ""
+
+msgid "Use direct multicolor Local-Z solver"
+msgstr ""
+
+msgid ""
+"Experimental. For mixed rows with 3 or more physical filaments, allocate "
+"Local-Z sublayers directly across all components with carry-over error "
+"between layers instead of collapsing them into pair cadence.\n"
+"\n"
+"This can reduce visible banding in multicolor Local-Z blends at the cost of "
+"more toolchanges. It is ignored when explicit Local-Z A/B heights are set."
+msgstr ""
+
+msgid "Use step size in painted zones only"
+msgstr ""
+
+msgid ""
+"When enabled, dithering Z step size is applied only where mixed filament is "
+"painted. Unpainted zones keep their original layer height.\n"
+"\n"
+"Detailed mixed filament setting explanations will be published once the "
+"project wiki is available."
+msgstr ""
+
+msgid "Retraction Length (Toolchange)"
+msgstr ""
+
+msgid ""
+"Controls timelapse capture. Off disables both the printer's native timelapse "
+"and any configured ESP32 Timelapse Box trigger. Traditional keeps the "
+"printer's native capture behavior and, on printers with ESP32 capability, "
+"additionally triggers the external camera after each completed layer. Smooth "
+"uses one stabilization tower and safely lifts and parks the toolhead before "
+"the external camera trigger. Progressive is an experimental flat-art mode "
+"for HueForge and Lumina Layers style prints: it pauses in place at safe "
+"infill turns or stroke ends so the external camera can capture the drawing "
+"progress inside long layers. The printer's native camera and the ESP32 "
+"external camera may capture at different moments. Smooth uses additional "
+"material and print time. Progressive does not park the toolhead, shows the "
+"toolhead in frame, and may leave small marks because each external frame "
+"waits at least 2000 ms."
+msgstr ""
+"控制延时摄影。关闭会同时禁用打印机原生延时摄影和已配置的 ESP32 延时摄影盒子触发。"
+"传统模式保留打印机原生拍摄行为；在具备 ESP32 能力的打印机上，还会在每个完整层结束后额外触发外部相机。"
+"平滑模式使用一座稳定塔，并在触发外部相机前安全抬升和停靠工具头。"
+"渐进绘制是面向 HueForge 和 Lumina Layers 类平面版画的实验模式：它会在安全的填充转角或线段末端原地暂停，让外部相机捕捉长层内图案逐步绘制的过程。"
+"打印机原生相机和 ESP32 外部相机的触发时刻可能不同。平滑模式会增加耗材和打印时间。"
+"渐进绘制不会把工具头停靠到一侧，画面中会看到工具头，并且由于每张外部相机帧至少等待 2000 ms，可能留下轻微痕迹。"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "Progressive"
+msgstr "渐进绘制"
+
+msgid "Progressive timelapse target frames"
+msgstr "渐进绘制目标帧数"
+
+msgid ""
+"Target number of ESP32 Timelapse Box frames for Progressive mode, including "
+"the final completed-frame capture. The default 300 frames adds at least 600 "
+"seconds of fixed waiting at the current 2000 ms dwell, before communication "
+"and motion overhead. If there are fewer safe infill candidates than "
+"requested, the slicer uses all safe candidates and the final completed frame."
+msgstr ""
+"渐进绘制模式的 ESP32 延时摄影盒子目标帧数，包含最终完成帧。"
+"默认 300 帧在当前 2000 ms 停顿下至少增加 600 秒固定等待时间，且未计入通信和运动开销。"
+"如果安全填充候选点少于请求数量，切片器会使用全部安全候选点并追加最终完成帧。"
+
+msgid "Preheat delta temperature"
+msgstr ""
+
+msgid ""
+"Allow user to set the Preheat temperature. If target temperature is 220 and "
+"Preheat delta temperature is -30, then the preheat temperature will be 190"
+msgstr ""
+
+msgid ""
+"This is used to decide the line width of wipe tower when ramming, ramming "
+"line width = [this ratio] * extruder * 1.25"
+msgstr ""
+
+msgid "If it's set to false, the pressure advance value will not be changed."
+msgstr ""
+
+msgid "Set_Pressure_advance [this value] when ramming on wipe tower"
+msgstr ""
+
+msgid "Brim chamfer"
+msgstr ""
+
+msgid ""
+"Enable gradual layer-by-layer reduction of the brim around the prime tower. "
+"This creates a chamfered/tapered effect, reducing material usage while "
+"maintaining first layer adhesion."
+msgstr ""
+
+msgid "Max chamfer width"
+msgstr ""
+
+msgid ""
+"Maximum width of the chamfer zone measured from the tower perimeter. The "
+"brim will reduce within this distance. Larger values create a more gradual "
+"taper but take more layers to complete."
+msgstr ""
+
+msgid "Local-Z mini wipe lines"
+msgstr ""
+
+msgid ""
+"Number of purge lines reserved for each runtime Local-Z wipe tower "
+"toolchange. Higher values improve cleanup but increase tower depth. Only "
+"used when Local-Z dithering and the prime tower are enabled."
+msgstr ""
+
+msgid "lines"
+msgstr ""
+
+msgid "mm²"
+msgstr ""
+
+msgid "Clear Log"
+msgstr ""
+
+msgid "Test Snapmaker Orca(GitHub)"
+msgstr ""
+
+msgid "Test Snapmaker Orca(GitHub):"
+msgstr ""
+
+msgid "Test LAN Device"
+msgstr ""
+
+msgid "Test LAN Device:"
+msgstr ""
+
+msgid "Test Cloud Server"
+msgstr ""
+
+msgid "Test Cloud Server:"
+msgstr ""
+
+msgid "Test Login API"
+msgstr ""
+
+msgid "Test Login API:"
+msgstr ""
+
+msgid "Test Upload API"
+msgstr ""
+
+msgid "Test Upload API:"
+msgstr ""
+
+msgid "Network test started"
+msgstr ""
+
+msgid ""
+"Please enter the LAN device IP address for testing (leave empty to skip):"
+msgstr ""
+
+msgid "LAN Device Test - Sequence Mode"
+msgstr ""
+
+msgid "Please enter the device IP address:"
+msgstr ""
+
+msgid "LAN Device Test"
+msgstr ""
+
+msgid "Connection to Moonraker works correctly."
+msgstr ""
+
+msgid "Could not connect to Moonraker"
+msgstr ""
+
+msgid "Note: Moonraker version at least 1.1.0 is required."
+msgstr ""
+
+#: resources/data/hints.ini: [hint:How to use keyboard shortcuts]
+msgid ""
+"How to use keyboard shortcuts\n"
+"Did you know that Snapmaker Orca offers a wide range of keyboard shortcuts "
+"and 3D scene operations."
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Auto-Arrange]
+msgid ""
+"Auto-Arrange\n"
+"Did you know that you can auto-arrange all objects in your project?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Auto-Orient]
+msgid ""
+"Auto-Orient\n"
+"Did you know that you can rotate objects to an optimal orientation for "
+"printing by a simple click?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Search Functionality]
+msgid ""
+"Search Functionality\n"
+"Did you know that you use the Search tool to quickly find a specific "
+"Snapmaker Orca setting?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Brim for better adhesion]
+msgid ""
+"Brim for better adhesion\n"
+"Did you know that when printing models have a small contact interface with "
+"the printing surface, it's recommended to use a brim?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Set parameters for multiple objects]
+msgid ""
+"Set parameters for multiple objects\n"
+"Did you know that you can set slicing parameters for all selected objects at "
+"one time?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Flush into support/objects/infill]
+msgid ""
+"Flush into support/objects/infill\n"
+"Did you know that you can save the wasted filament by flushing them into "
+"support/objects/infill during filament change?"
+msgstr ""
+
+#: resources/data/hints.ini: [hint:When need to print with the printer door
+#: opened]
+msgid ""
+"When need to print with the printer door opened\n"
+"Did you know that opening the printer door can reduce the probability of "
+"extruder/hotend clogging when printing lower temperature filament with a "
+"higher enclosure temperature. More info about this in the Wiki."
+msgstr ""
+
+#: resources/data/hints.ini: [hint:Avoid warping]
+msgid ""
+"Avoid warping\n"
+"Did you know that when printing materials that are prone to warping such as "
+"ABS, appropriately increasing the heatbed temperature can reduce the "
+"probability of warping."
+msgstr ""

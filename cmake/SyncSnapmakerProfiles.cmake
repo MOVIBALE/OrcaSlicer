@@ -84,6 +84,14 @@ foreach(_file IN LISTS _expected)
     configure_file("${SUB}/${_file}" "${DST}/${_file}" COPYONLY)
 endforeach()
 
+# Apply the fork presets to the staged copy of the pinned vendor tree.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${_repository}/scripts/packaging/apply_u1_profiles.py" "${DST}"
+    RESULT_VARIABLE _overlay_result)
+if(NOT _overlay_result EQUAL 0)
+    message(FATAL_ERROR "U1 preset staging failed: ${_overlay_result}")
+endif()
+
 # Report and record the revision only when it changes.
 profiles_git(revision _sha -C "${SUB}" rev-parse HEAD)
 set(_previous "")

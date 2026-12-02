@@ -4,13 +4,93 @@
 [![Build all](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml/badge.svg?branch=main)](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml)
 <br>Snapmaker Orca is an open source slicer for FDM printers based on OrcaSlicer.
  
+## Experimental U1 Feature Build
+
+### Historical v2.3.5 Alpha / v2.3.5 历史构建
+
+📥 **[Download the Experimental U1 Alpha build](https://github.com/MOVIBALE/OrcaSlicer/releases/tag/u1-experimental-2.3.5-alpha.1)**
+
+This pre-release page includes the Windows Installer, portable ZIP, source ZIP,
+and SHA-256 checksums. It is an Experimental/Alpha build for U1 mixed-nozzle and
+ESP32 Timelapse Box testing, not an official stable Snapmaker release.
+
+📥 **[下载 U1 实验版 Alpha 构建](https://github.com/MOVIBALE/OrcaSlicer/releases/tag/u1-experimental-2.3.5-alpha.1)**
+
+该 Pre-release 页面包含 Windows 安装包、便携 ZIP、源码 ZIP 和 SHA-256
+校验值。这是用于 U1 多口径/混合喷嘴与 ESP32 延时摄影盒子测试的
+Experimental/Alpha 版本，不是官方稳定版。
+
+This fork branch contains an experimental Snapmaker U1 mixed-nozzle workflow.
+It is not an official Snapmaker release.
+
+This local v2.4.2 port also includes Progressive timelapse.
+
+The first validated hardware setup is:
+
+- 0.2 mm nozzle for visible outer walls.
+- 0.4 mm nozzle for inner walls and infill.
+
+The slicer side is now modelled as two selectable modes, so other nozzle
+diameter pairs should be configured by changing nozzle diameters, feature
+filaments, and line widths instead of adding fixed process presets:
+
+- Same layer, different line widths.
+- Mixed layer, different line widths.
+
+Main changes in this branch:
+
+- U1 nozzle diameters can be edited independently per toolhead.
+- Nozzle tabs show the selected diameter.
+- `outer_wall_filament` routes external perimeters to a different tool than inner walls.
+- The Prepare sidebar includes a Mixed Nozzle workstation for quick plans,
+  nozzle mapping, feature assignment, layer combining, and validation.
+- `mixed_nozzle_mode` selects same-layer or mixed-layer slicing.
+- Mixed-layer mode uses automatic coarse layer height targeting by default.
+  Sparse infill is the conservative default; inner wall and internal solid
+  infill combining are explicit experimental switches.
+- Printer filament sync reads U1 head-slot material/nozzle information and maps physical heads to logical T-slots through `extruder_map_table`.
+- `scripts/check_mixed_nozzle_gcode.py` validates exported role/tool G-code.
+- Two starter U1 process profiles are included as mode examples.
+- A matching U1 firmware validation patch is required for mixed-nozzle G-code.
+- Optional ESP32 Timelapse Box support emits `ESP_TIMELAPSE_SHOT` for Klipper
+  while retaining the printer's native timelapse command.
+
+Real Snapmaker U1 mixed-nozzle print validation passed on 2026-06-18:
+
+![Successful Snapmaker U1 mixed-nozzle print](docs/mixed-nozzle-u1/assets/real-print-cube.jpg)
+
+Read the full mixed-nozzle notes before using this branch:
+
+- [Mixed-nozzle U1 README](docs/mixed-nozzle-u1/README.md)
+- [中文说明](docs/mixed-nozzle-u1/README.zh-CN.md)
+- [Release notes](docs/mixed-nozzle-u1/RELEASE_NOTES.md)
+- [中文发布说明](docs/mixed-nozzle-u1/RELEASE_NOTES.zh-CN.md)
+- [GitHub release draft](docs/mixed-nozzle-u1/GITHUB_RELEASE_DRAFT.md)
+- [中文 GitHub Release 草稿](docs/mixed-nozzle-u1/GITHUB_RELEASE_DRAFT.zh-CN.md)
+- [ESP32 Timelapse Box](docs/esp32-timelapse/README.md)
+- [ESP32 延时摄影盒子](docs/esp32-timelapse/README.zh-CN.md)
+- Matching firmware branch: [MOVIBALE/SnapmakerU1-Extended-Firmware mixed-nozzle-u1](https://github.com/MOVIBALE/SnapmakerU1-Extended-Firmware/tree/mixed-nozzle-u1)
+
+Use this branch only if you can recover the printer firmware and are comfortable
+testing experimental slicer and firmware behavior.
+
+The mixed-nozzle validation patch is required only for mixed-nozzle printing.
+ESP32 timelapse uses the Klipper macro boundary and does not depend on the
+modified U1 firmware.
+
+To return to the official slicer, uninstall this experimental build and install
+the latest release from [Snapmaker/OrcaSlicer](https://github.com/Snapmaker/OrcaSlicer/releases).
+Back up custom presets and projects first. Restoring the slicer does not restore
+printer firmware; reflash a known-good official or extended firmware image
+separately when leaving the mixed-nozzle firmware test.
+
 
 
 # Download
 
 ### Stable Release
 📥 **[Download the Latest Stable Release](https://github.com/Snapmaker/OrcaSlicer/releases/latest)**  
-Visit our GitHub Releases page for the latest stable version of Snapmaker Slicer, recommended for most users.
+Visit the upstream GitHub Releases page for the latest stable version of Snapmaker Slicer, recommended for most users.
 
 # How to install
 **Windows**: 
@@ -115,6 +195,6 @@ Orca Slicer includes a pressure advance calibration pattern test adapted from An
 The Bambu networking plugin is based on non-free libraries from BambuLab. It is optional to the Orca Slicer and provides extended functionalities for Bambulab printer users.
 
 # Feedback & Contribution
-We greatly value feedback and contributions from our users. Your feedback will help us to further develop Snapmaker Orca for our community.
+Feedback and contributions help guide Snapmaker Orca development.
 - To submit a bug or feature request, file an issue in GitHub Issues or email us at support@snapmaker.com.
-- To contribute some code, make sure you have read and followed our guidelines for contributing.
+- To contribute some code, make sure you have read and followed the guidelines for contributing.

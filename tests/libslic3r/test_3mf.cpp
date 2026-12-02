@@ -2,11 +2,31 @@
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Format/3mf.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Format/STL.hpp"
+#include "libslic3r/miniz_extension.hpp"
+#include "libslic3r/PrintConfig.hpp"
 
 #include <boost/filesystem/operations.hpp>
 
+#include <array>
+
 using namespace Slic3r;
+
+static std::string read_3mf_member(const boost::filesystem::path& path, const char* member)
+{
+    mz_zip_archive archive;
+    mz_zip_zero_struct(&archive);
+    REQUIRE(mz_zip_reader_init_file(&archive, path.string().c_str(), 0));
+    const int index = mz_zip_reader_locate_file(&archive, member, nullptr, 0);
+    REQUIRE(index >= 0);
+    mz_zip_archive_file_stat stat;
+    REQUIRE(mz_zip_reader_file_stat(&archive, index, &stat));
+    std::string buffer(static_cast<size_t>(stat.m_uncomp_size), '\0');
+    REQUIRE(mz_zip_reader_extract_file_to_mem(&archive, member, buffer.data(), buffer.size(), 0));
+    mz_zip_reader_end(&archive);
+    return buffer;
+}
 
 SCENARIO("Reading 3mf file", "[3mf]") {
     GIVEN("umlauts in the path of the file") {
@@ -77,6 +97,76 @@ SCENARIO("Export+Import geometry to/from 3mf file cycle", "[3mf]") {
                 REQUIRE(res);
             }
         }
+    }
+}
+
+TEST_CASE("Timelapse type and Progressive target round-trip through 3MF", "[3mf][Timelapse][ESP32][ProgressiveTimelapse]")
+{
+    const std::array<std::pair<const char*, TimelapseType>, 4> cases {{
+        { "0", TimelapseType::tlTraditional },
+        { "1", TimelapseType::tlSmooth },
+        { "2", TimelapseType::tlOff },
+        { "3", TimelapseType::tlProgressive }
+    }};
+
+    for (const auto& [stored, expected] : cases) {
+        INFO("stored timelapse_type=" << stored);
+        Model model;
+        std::string src_file = std::string(TEST_DATA_DIR) + "/test_3mf/Prusa.stl";
+        load_stl(src_file.c_str(), &model);
+        model.add_default_instances();
+
+        DynamicPrintConfig config;
+        config.set_deserialize_strict({
+            { "timelapse_type", stored },
+            { "progressive_timelapse_target_frames", "345" },
+            { "filament_colour", "#000000" }
+        });
+
+        const boost::filesystem::path test_file = boost::filesystem::temp_directory_path() /
+            boost::filesystem::unique_path("progressive-timelapse-%%%%-%%%%.3mf");
+        const std::string test_file_string = test_file.string();
+
+        PlateData plate;
+        plate.plate_index = 0;
+        plate.plate_name = "Plate 1";
+        plate.objects_and_instances.emplace_back(0, 0);
+        plate.is_sliced_valid = true;
+        plate.printer_model_id = "Snapmaker U1";
+        plate.nozzle_diameters = "0.4";
+
+        StoreParams store_params;
+        store_params.path = test_file_string.c_str();
+        store_params.model = &model;
+        store_params.config = &config;
+        store_params.plate_data_list.push_back(&plate);
+        store_params.strategy = SaveStrategy::Silence | SaveStrategy::SkipStatic | SaveStrategy::SkipAuxiliary;
+        REQUIRE(store_bbs_3mf(store_params));
+
+        const std::string project_settings = read_3mf_member(test_file, "Metadata/project_settings.config");
+        const size_t timelapse_key = project_settings.find("\"timelapse_type\"");
+        REQUIRE(timelapse_key != std::string::npos);
+        CHECK(project_settings.find(stored, timelapse_key) != std::string::npos);
+        const size_t target_key = project_settings.find("\"progressive_timelapse_target_frames\"");
+        REQUIRE(target_key != std::string::npos);
+        CHECK(project_settings.find("345", target_key) != std::string::npos);
+
+        DynamicPrintConfig loaded_config = DynamicPrintConfig::full_print_config();
+        ConfigSubstitutionContext ctxt{ ForwardCompatibilitySubstitutionRule::Disable };
+        Model loaded_model;
+        PlateDataPtrs loaded_plates;
+        std::vector<Preset*> project_presets;
+        bool is_bbl_3mf = false;
+        Semver file_version;
+        REQUIRE(load_bbs_3mf(test_file.string().c_str(), &loaded_config, &ctxt, &loaded_model, &loaded_plates,
+            &project_presets, &is_bbl_3mf, &file_version, nullptr, LoadStrategy::LoadModel | LoadStrategy::LoadConfig));
+        release_PlateData_list(loaded_plates);
+        boost::filesystem::remove(test_file);
+
+        REQUIRE(loaded_config.has("timelapse_type"));
+        CHECK(loaded_config.opt_enum<TimelapseType>("timelapse_type") == expected);
+        REQUIRE(loaded_config.has("progressive_timelapse_target_frames"));
+        CHECK(loaded_config.opt_int("progressive_timelapse_target_frames") == 345);
     }
 }
 

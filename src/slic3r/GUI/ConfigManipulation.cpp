@@ -317,6 +317,13 @@ void ConfigManipulation::update_print_fff_config(DynamicPrintConfig* config, con
     int    fill_multiline        = config->option<ConfigOptionInt>("fill_multiline")->value;
     auto timelapse_type = config->opt_enum<TimelapseType>("timelapse_type");
 
+    if (is_BBL_Printer && timelapse_type == TimelapseType::tlProgressive) {
+        DynamicPrintConfig new_conf = *config;
+        normalize_timelapse_for_bambu_ui(new_conf);
+        apply(config, &new_conf);
+        timelapse_type = TimelapseType::tlOff;
+    }
+
     if (!is_plate_config &&
         config->opt_bool("spiral_mode") &&
         ! (config->opt_int("wall_loops") == 1 &&
@@ -957,6 +964,9 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
         dynamic_print_config_supports_esp32_timelapse(printer_config) ||
         dynamic_print_config_supports_esp32_timelapse(*config);
     toggle_line("timelapse_type", is_BBL_Printer || supports_esp32_timelapse);
+    toggle_line("progressive_timelapse_target_frames",
+                supports_esp32_timelapse &&
+                config->opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlProgressive);
 
     bool have_small_area_infill_flow_compensation = config->opt_bool("small_area_infill_flow_compensation");
     toggle_line("small_area_infill_flow_compensation_model", have_small_area_infill_flow_compensation);

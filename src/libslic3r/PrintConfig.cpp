@@ -377,7 +377,8 @@ CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(BrimType)
 static const t_config_enum_values s_keys_map_TimelapseType = {
     {"0",       tlTraditional},
     {"1",       tlSmooth},
-    {"2",       tlOff}
+    {"2",       tlOff},
+    {"3",       tlProgressive}
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(TimelapseType)
 
@@ -5441,16 +5442,29 @@ void PrintConfigDef::init_fff_params()
     def->tooltip = L("Controls timelapse capture. Off disables both the printer's native timelapse and any configured ESP32 Timelapse Box trigger. "
                      "Traditional keeps the printer's native capture behavior and, on printers with ESP32 capability, additionally triggers the external camera after each completed layer. "
                      "Smooth uses one stabilization tower and safely lifts and parks the toolhead before the external camera trigger. "
-                     "The printer's native camera and the ESP32 external camera may capture at different moments. Smooth uses additional material and print time.");
+                     "Progressive is an experimental flat-art mode for HueForge and Lumina Layers style prints: it pauses in place at safe infill turns or stroke ends so the external camera can capture the drawing progress inside long layers. "
+                     "The printer's native camera and the ESP32 external camera may capture at different moments. Smooth uses additional material and print time. Progressive does not park the toolhead, shows the toolhead in frame, and may leave small marks because each external frame waits at least 2000 ms.");
     def->enum_keys_map = &ConfigOptionEnum<TimelapseType>::get_enum_values();
     def->enum_values.emplace_back("2");
     def->enum_values.emplace_back("0");
     def->enum_values.emplace_back("1");
+    def->enum_values.emplace_back("3");
     def->enum_labels.emplace_back(L("Off"));
     def->enum_labels.emplace_back(L("Traditional"));
     def->enum_labels.emplace_back(L("Smooth"));
+    def->enum_labels.emplace_back(L("Progressive"));
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionEnum<TimelapseType>(tlTraditional));
+
+    def = this->add("progressive_timelapse_target_frames", coInt);
+    def->label = L("Progressive timelapse target frames");
+    def->tooltip = L("Target number of ESP32 Timelapse Box frames for Progressive mode, including the final completed-frame capture. "
+                     "The default 300 frames adds at least 600 seconds of fixed waiting at the current 2000 ms dwell, before communication and motion overhead. "
+                     "If there are fewer safe infill candidates than requested, the slicer uses all safe candidates and the final completed frame.");
+    def->min = 2;
+    def->max = 1000;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(300));
 
     def = this->add("standby_temperature_delta", coInt);
     def->label = L("Temperature variation");

@@ -1958,6 +1958,13 @@ void Tab::on_value_change(const std::string& opt_key, const boost::any& value)
     // reload scene to update timelapse wipe tower
     if (opt_key == "timelapse_type") {
         const TimelapseType selected_type = static_cast<TimelapseType>(boost::any_cast<int>(value));
+        if (wxGetApp().preset_bundle->is_bbl_vendor() && selected_type == TimelapseType::tlProgressive) {
+            DynamicPrintConfig new_conf = *m_config;
+            normalize_timelapse_for_bambu_ui(new_conf);
+            m_config_manipulation.apply(m_config, &new_conf);
+            wxGetApp().plater()->update();
+            return;
+        }
         const DynamicPrintConfig& printer_config = wxGetApp().preset_bundle->printers.get_edited_preset().config;
         const bool esp32_enabled = dynamic_print_config_supports_esp32_timelapse(printer_config);
 
@@ -3125,6 +3132,7 @@ optgroup->append_single_option_line("skirt_loops", "others_settings_skirt#loops"
         optgroup->append_single_option_line("spiral_finishing_flow_ratio", "others_settings_special_mode#spiral-finishing-flow-ratio");
 
         optgroup->append_single_option_line("timelapse_type", "others_settings_special_mode#timelapse");
+        optgroup->append_single_option_line("progressive_timelapse_target_frames", "others_settings_special_mode#progressive-timelapse-target-frames");
 
         optgroup = page->new_optgroup(L("Fuzzy Skin"), L"fuzzy_skin");
         optgroup->append_single_option_line("fuzzy_skin", "others_settings_fuzzy_skin");

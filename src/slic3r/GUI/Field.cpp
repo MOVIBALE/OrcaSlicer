@@ -1268,6 +1268,8 @@ static std::map<std::string, DynamicList*> dynamic_lists;
 
 void Choice::register_dynamic_list(std::string const &optname, DynamicList *list) { dynamic_lists.emplace(optname, list); }
 
+static bool timelapse_choice_hides_progressive(const t_config_option_key& option_id);
+
 void DynamicList::update()
 {
     for (auto c : m_choices) apply_on(c);
@@ -1350,14 +1352,21 @@ void Choice::BUILD()
 	if (! m_opt.enum_labels.empty() || ! m_opt.enum_values.empty()) {
 		if (m_opt.enum_labels.empty()) {
 			// Append non-localized enum_values
-			for (auto el : m_opt.enum_values)
+			for (auto el : m_opt.enum_values) {
+                if (timelapse_choice_hides_progressive(m_opt_id) && el == "3")
+                    continue;
 				temp->Append(el);
+            }
 		} else {
 			// Append localized enum_labels
             int i = 0;
             boost::filesystem::path image_path(Slic3r::resources_dir());
             image_path /= "images";
             for (auto el : m_opt.enum_labels) {
+                if (timelapse_choice_hides_progressive(m_opt_id) && i < int(m_opt.enum_values.size()) && m_opt.enum_values[i] == "3") {
+                    ++i;
+                    continue;
+                }
                 auto icon_name = "param_" + m_opt.enum_values[i];
                 if (boost::filesystem::exists(image_path / (icon_name + ".svg"))) {
                     ScalableBitmap bm(temp, icon_name, 24);
@@ -1452,6 +1461,13 @@ static bool choice_uses_enum_key_mapping(const ConfigOptionDef& option, const t_
             option_id == "support_style" || option_id == "curr_bed_type" || option_id == "timelapse_type");
 }
 
+static bool timelapse_choice_hides_progressive(const t_config_option_key& option_id)
+{
+    return option_id == "timelapse_type" &&
+           wxGetApp().preset_bundle != nullptr &&
+           wxGetApp().preset_bundle->is_bbl_vendor();
+}
+
 void Choice::set_selection()
 {
     /* To prevent earlier control updating under OSX set m_disable_change_event to true
@@ -1465,6 +1481,8 @@ void Choice::set_selection()
 	switch (m_opt.type) {
 	case coEnum:{
         int selection = m_opt.default_value->getInt();
+        if (timelapse_choice_hides_progressive(m_opt_id) && selection == TimelapseType::tlProgressive)
+            selection = TimelapseType::tlOff;
         if (choice_uses_enum_key_mapping(m_opt, m_opt_id))
             selection = m_opt.enum_value_to_gui_index(selection);
         field->SetSelection(selection);
@@ -1508,17 +1526,20 @@ void Choice::set_value(const std::string& value, bool change_event)  //! Redunda
 {
     m_disable_change_event = !change_event;
 
+    const std::string effective_value =
+        timelapse_choice_hides_progressive(m_opt_id) && value == "3" ? "2" : value;
+
 	size_t idx=0;
 	for (auto el : m_opt.enum_values)
 	{
-		if (el == value)
+		if (el == effective_value)
 			break;
 		++idx;
 	}
 
     choice_ctrl* field = dynamic_cast<choice_ctrl*>(window);
 	idx == m_opt.enum_values.size() ?
-		field->SetValue(value) :
+		field->SetValue(effective_value) :
 		field->SetSelection(idx);
 
 	m_disable_change_event = false;
@@ -1599,6 +1620,8 @@ void Choice::set_value(const boost::any& value, bool change_event)
     // BBS
     case coEnums: {
 		int val = boost::any_cast<int>(value);
+        if (timelapse_choice_hides_progressive(m_opt_id) && val == TimelapseType::tlProgressive)
+            val = TimelapseType::tlOff;
 
         // Support ThirdPartyPrinter
         if (m_opt_id.compare("host_type") == 0 && val != 0 &&
@@ -1774,14 +1797,20 @@ void Choice::msw_rescale()
         boost::filesystem::path image_path(Slic3r::resources_dir());
         image_path /= "images";
         int i = 0;
+        int item_index = 0;
         auto temp = dynamic_cast<choice_ctrl *>(window);
         for (auto el : m_opt.enum_values) {
+            if (timelapse_choice_hides_progressive(m_opt_id) && el == "3") {
+                ++i;
+                continue;
+            }
             auto icon_name = "param_" + m_opt.enum_values[i];
             if (boost::filesystem::exists(image_path / (icon_name + ".svg"))) {
                 ScalableBitmap bm(window, icon_name, 24);
-                temp->SetItemBitmap(i, bm.bmp());
+                temp->SetItemBitmap(item_index, bm.bmp());
             }
             ++i;
+            ++item_index;
         }
     }
     auto size = wxSize(def_width_wider() * m_em_unit, wxDefaultCoord);

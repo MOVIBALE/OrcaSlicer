@@ -31,6 +31,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 #include <cfloat>
 
 namespace Slic3r {
@@ -41,6 +42,74 @@ class GCode;
 namespace { struct Item; }
 struct PrintInstance;
 class ConstPrintObjectPtrsAdaptor;
+
+bool progressive_timelapse_role_allowed(ExtrusionRole role);
+bool progressive_timelapse_turn_at_least_75_degrees(const Point& a, const Point& b, const Point& c);
+
+enum class ProgressiveTimelapseCandidateKind {
+    Turn,
+    StrokeEnd
+};
+
+struct ProgressiveTimelapseCandidateContext {
+    int           layer_index { -1 };
+    unsigned int  tool { 0 };
+    ExtrusionRole role { erNone };
+};
+
+struct ProgressiveTimelapseCandidate {
+    ProgressiveTimelapseCandidateKind    kind { ProgressiveTimelapseCandidateKind::StrokeEnd };
+    ProgressiveTimelapseCandidateContext context;
+    Point                                point;
+};
+
+struct ProgressiveTimelapseScanSummary {
+    size_t       candidate_count { 0 };
+    bool         has_foundation_tool { false };
+    unsigned int foundation_tool { 0 };
+    bool         has_artwork_phase { false };
+    size_t       first_artwork_candidate_index { 0 };
+    size_t       foundation_candidate_count { 0 };
+
+    void   record_candidate(size_t candidate_index, unsigned int tool);
+    size_t artwork_candidate_count() const;
+};
+
+std::vector<size_t> progressive_timelapse_selected_candidate_indices(size_t candidate_count, size_t target_frames);
+std::vector<size_t> progressive_timelapse_selected_candidate_indices(const ProgressiveTimelapseScanSummary& summary, size_t target_frames);
+
+class ProgressiveTimelapseCandidateTracker {
+public:
+    std::vector<ProgressiveTimelapseCandidate> begin_extrusion_segment(
+        const ProgressiveTimelapseCandidateContext& context,
+        const Point& a,
+        const Point& b);
+    std::vector<ProgressiveTimelapseCandidate> finish_extrusion_segment(
+        const ProgressiveTimelapseCandidateContext& context,
+        const Point& a,
+        const Point& b,
+        const Point* c);
+    std::vector<ProgressiveTimelapseCandidate> flush_pending_stroke_end();
+
+private:
+    struct Pending {
+        bool                                  valid { false };
+        ProgressiveTimelapseCandidateContext context;
+        Point                                 previous_point;
+        Point                                 point;
+    };
+
+    std::vector<ProgressiveTimelapseCandidate> emit_candidate(
+        ProgressiveTimelapseCandidateKind kind,
+        const ProgressiveTimelapseCandidateContext& context,
+        const Point& point);
+
+    Pending pending_stroke_end;
+    bool    last_candidate_valid { false };
+    int     last_candidate_layer { -1 };
+    unsigned int last_candidate_tool { 0 };
+    Point   last_candidate_point;
+};
 
 class OozePrevention {
 public:
@@ -241,6 +310,7 @@ public:
     Point           gcode_to_point(const Vec2d &point) const;
     Vec2d point_to_gcode_quantized(const Point& point) const;
     const FullPrintConfig &config() const { return m_config; }
+    const ProgressiveTimelapseScanSummary& progressive_timelapse_scan_summary() const { return m_progressive_timelapse.scan_summary; }
     const Layer*    layer() const { return m_layer; }
     GCodeWriter&    writer() { return m_writer; }
     const GCodeWriter& writer() const { return m_writer; }
@@ -495,6 +565,39 @@ private:
     std::string     extrude_infill(const Print& print, const std::vector<ObjectByExtruder::Island::Region>& by_region, bool ironing);
     std::string     extrude_support(const ExtrusionEntityCollection& support_fills, const ExtrusionRole support_extrusion_role);
 
+    enum class ProgressiveTimelapseMode {
+        Disabled,
+        Scan,
+        Emit
+    };
+
+    struct ProgressiveTimelapseState {
+        ProgressiveTimelapseMode             mode { ProgressiveTimelapseMode::Disabled };
+        size_t                               candidate_count { 0 };
+        size_t                               seen_candidates { 0 };
+        size_t                               emitted_frames { 0 };
+        ProgressiveTimelapseScanSummary      scan_summary;
+        std::vector<size_t>                  selected_candidate_indices;
+        size_t                               next_selected_index { 0 };
+        ProgressiveTimelapseCandidateTracker candidate_tracker;
+    };
+
+    bool        progressive_timelapse_active() const;
+    bool        progressive_timelapse_scan_active() const;
+    void        progressive_timelapse_prepare_emit(const PrintConfig& config, const ProgressiveTimelapseScanSummary& scan_summary);
+    Point       progressive_timelapse_gcode_point(const Point& point) const;
+    std::string progressive_timelapse_flush_pending_stroke_end();
+    std::string progressive_timelapse_register_candidate(const ProgressiveTimelapseCandidate& candidate);
+    std::string progressive_timelapse_before_extrusion_segment(const ExtrusionPath& path, const Point& a, const Point& b);
+    std::string progressive_timelapse_after_extrusion_segment(const ExtrusionPath& path, const Point& a, const Point& b, const Point* c);
+    std::string progressive_timelapse_final_gcode(const PrintConfig& config);
+    ProgressiveTimelapseScanSummary progressive_timelapse_scan_candidates(
+        const Print& print,
+        const ToolOrdering& tool_ordering,
+        const std::vector<const PrintInstance*>& print_object_instances_ordering,
+        const std::vector<std::pair<coordf_t, std::vector<LayerToPrint>>>& layers_to_print,
+        unsigned int initial_extruder_id) const;
+
     // BBS
     LiftType to_lift_type(ZHopType z_hop_types);
 
@@ -634,6 +737,7 @@ private:
     bool m_support_traditional_timelapse = true;
     int m_deferred_esp32_layer_index = -1;
     double m_deferred_esp32_layer_height = 0.0;
+    ProgressiveTimelapseState m_progressive_timelapse;
 
     bool m_silent_time_estimator_enabled;
 

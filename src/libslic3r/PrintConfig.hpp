@@ -256,7 +256,8 @@ enum BrimType {
 enum TimelapseType : int {
     tlTraditional = 0,
     tlSmooth,
-    tlOff
+    tlOff,
+    tlProgressive
 };
 
 enum SkirtType {
@@ -1577,6 +1578,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionFloat,              nozzle_volume))
     ((ConfigOptionPoints,             start_end_points))
     ((ConfigOptionEnum<TimelapseType>,    timelapse_type))
+    ((ConfigOptionInt,                     progressive_timelapse_target_frames))
     ((ConfigOptionString,             thumbnails))
     // BBS: move from PrintObjectConfig
     ((ConfigOptionBool, independent_support_layer_height))
@@ -2016,14 +2018,22 @@ inline bool print_config_uses_smooth_timelapse_tower(const PrintConfig& config)
     return config.timelapse_type.value == TimelapseType::tlSmooth;
 }
 
+inline bool print_config_uses_progressive_timelapse(const PrintConfig& config)
+{
+    return print_config_supports_esp32_timelapse(config) &&
+           config.timelapse_type.value == TimelapseType::tlProgressive;
+}
+
 inline int timelapse_type_to_plate_metadata(TimelapseType type)
 {
-    return type == TimelapseType::tlOff ? -1 : int(type);
+    if (type == TimelapseType::tlTraditional || type == TimelapseType::tlSmooth)
+        return int(type);
+    return -1;
 }
 
 inline bool timelapse_type_compatible_with_spiral_vase(TimelapseType type)
 {
-    return type != TimelapseType::tlSmooth;
+    return type != TimelapseType::tlSmooth && type != TimelapseType::tlProgressive;
 }
 
 inline bool normalize_timelapse_for_spiral_vase(DynamicPrintConfig& config)
@@ -2033,6 +2043,16 @@ inline bool normalize_timelapse_for_spiral_vase(DynamicPrintConfig& config)
         return false;
 
     timelapse->value = TimelapseType::tlTraditional;
+    return true;
+}
+
+inline bool normalize_timelapse_for_bambu_ui(DynamicPrintConfig& config)
+{
+    auto* timelapse = config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
+    if (timelapse == nullptr || timelapse->value != TimelapseType::tlProgressive)
+        return false;
+
+    timelapse->value = TimelapseType::tlOff;
     return true;
 }
 

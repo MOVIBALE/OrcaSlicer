@@ -1715,6 +1715,19 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
     if (extruders.empty())
         return { L("No extrusions under current settings.") };
 
+    if (m_config.timelapse_type.value == TimelapseType::tlProgressive &&
+        !print_config_supports_esp32_timelapse(m_config)) {
+        return { L("Progressive timelapse requires a Klipper printer profile with ESP32 Timelapse Box support."), nullptr,
+                 "timelapse_type" };
+    }
+
+    if (m_config.timelapse_type.value == TimelapseType::tlProgressive &&
+        (m_config.progressive_timelapse_target_frames.value < 2 ||
+         m_config.progressive_timelapse_target_frames.value > 1000)) {
+        return { L("Progressive timelapse target frames must be between 2 and 1000."), nullptr,
+                 "progressive_timelapse_target_frames" };
+    }
+
     if (print_config_uses_esp32_timelapse(m_config) &&
         !gcode_has_executable_lines(m_config.esp32_timelapse_gcode.value)) {
         return { L("ESP32 Timelapse Box is enabled by the printer profile, but no frame command is configured. Configure esp32_timelapse_gcode before slicing."), nullptr,
@@ -1757,6 +1770,8 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
     if (m_config.print_sequence == PrintSequence::ByObject) {
         if (m_config.timelapse_type == TimelapseType::tlSmooth)
             return {L("Smooth mode of timelapse is not supported when \"by object\" sequence is enabled.")};
+        if (m_config.timelapse_type == TimelapseType::tlProgressive)
+            return {L("Progressive timelapse is not supported when \"by object\" sequence is enabled.")};
 
         //BBS: refine seq-print validation logic
         auto ret = sequential_print_clearance_valid(*this, collison_polygons, height_polygons);

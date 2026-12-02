@@ -3,6 +3,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/ProjectSchemaVersion.hpp"
 #include "libslic3r/Preset.hpp"
+#include "libslic3r/GCode.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Preset.hpp"
 
@@ -10,6 +11,8 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <cmath>
+#include <vector>
 
 #include <algorithm>
 
@@ -302,26 +305,34 @@ TEST_CASE("Timelapse enum values map to the reordered GUI choices", "[Config][Ti
         CHECK(timelapse->enum_value_to_gui_index(TimelapseType::tlOff) == 0);
         CHECK(timelapse->enum_value_to_gui_index(TimelapseType::tlTraditional) == 1);
         CHECK(timelapse->enum_value_to_gui_index(TimelapseType::tlSmooth) == 2);
+        CHECK(timelapse->enum_value_to_gui_index(TimelapseType::tlProgressive) == 3);
     }
 
     SECTION("display choices write the historical enum values") {
         CHECK(timelapse->gui_index_to_enum_value(0) == TimelapseType::tlOff);
         CHECK(timelapse->gui_index_to_enum_value(1) == TimelapseType::tlTraditional);
         CHECK(timelapse->gui_index_to_enum_value(2) == TimelapseType::tlSmooth);
+        CHECK(timelapse->gui_index_to_enum_value(3) == TimelapseType::tlProgressive);
     }
 
     SECTION("Bambu legacy values retain their serialized keys") {
         ConfigOptionEnum<TimelapseType> traditional(TimelapseType::tlTraditional);
         ConfigOptionEnum<TimelapseType> smooth(TimelapseType::tlSmooth);
         ConfigOptionEnum<TimelapseType> off(TimelapseType::tlOff);
+        ConfigOptionEnum<TimelapseType> progressive(TimelapseType::tlProgressive);
 
         CHECK(traditional.serialize() == "0");
         CHECK(smooth.serialize() == "1");
         CHECK(off.serialize() == "2");
+        CHECK(progressive.serialize() == "3");
 
         DynamicPrintConfig numeric_off = DynamicPrintConfig::full_print_config();
         numeric_off.set_deserialize_strict("timelapse_type", "2");
         CHECK(numeric_off.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlOff);
+
+        DynamicPrintConfig numeric_progressive = DynamicPrintConfig::full_print_config();
+        numeric_progressive.set_deserialize_strict("timelapse_type", "3");
+        CHECK(numeric_progressive.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlProgressive);
 
         DynamicPrintConfig named_off = DynamicPrintConfig::full_print_config();
         named_off.set_deserialize_strict("timelapse_type", "off");
@@ -332,6 +343,18 @@ TEST_CASE("Timelapse enum values map to the reordered GUI choices", "[Config][Ti
         const ConfigOptionDef* dwell = print_config_def.get("esp32_timelapse_dwell_ms");
         REQUIRE(dwell != nullptr);
         CHECK(dwell->min == ESP32_TIMELAPSE_MIN_DWELL_MS);
+    }
+
+    SECTION("Progressive target frames have bounded serialization") {
+        const ConfigOptionDef* target = print_config_def.get("progressive_timelapse_target_frames");
+        REQUIRE(target != nullptr);
+        CHECK(target->min == 2);
+        CHECK(target->max == 1000);
+        CHECK(target->default_value->getInt() == 300);
+
+        DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+        config.set_deserialize_strict("progressive_timelapse_target_frames", "345");
+        CHECK(config.opt_int("progressive_timelapse_target_frames") == 345);
     }
 
     SECTION("ESP32 frame commands require executable G-code") {
@@ -351,9 +374,22 @@ TEST_CASE("Timelapse enum values map to the reordered GUI choices", "[Config][Ti
         CHECK(timelapse_type_to_plate_metadata(TimelapseType::tlTraditional) == 0);
         CHECK(timelapse_type_to_plate_metadata(TimelapseType::tlSmooth) == 1);
         CHECK(timelapse_type_to_plate_metadata(TimelapseType::tlOff) == -1);
+        CHECK(timelapse_type_to_plate_metadata(TimelapseType::tlProgressive) == -1);
         CHECK(timelapse_type_compatible_with_spiral_vase(TimelapseType::tlTraditional));
         CHECK_FALSE(timelapse_type_compatible_with_spiral_vase(TimelapseType::tlSmooth));
         CHECK(timelapse_type_compatible_with_spiral_vase(TimelapseType::tlOff));
+        CHECK_FALSE(timelapse_type_compatible_with_spiral_vase(TimelapseType::tlProgressive));
+
+        DynamicPrintConfig bambu_config = DynamicPrintConfig::full_print_config();
+        bambu_config.set_deserialize_strict("timelapse_type", "3");
+        CHECK(normalize_timelapse_for_bambu_ui(bambu_config));
+        CHECK(bambu_config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlOff);
+        CHECK(timelapse_type_to_plate_metadata(bambu_config.opt_enum<TimelapseType>("timelapse_type")) == -1);
+
+        DynamicPrintConfig bambu_smooth_config = DynamicPrintConfig::full_print_config();
+        bambu_smooth_config.set_deserialize_strict("timelapse_type", "1");
+        CHECK_FALSE(normalize_timelapse_for_bambu_ui(bambu_smooth_config));
+        CHECK(bambu_smooth_config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlSmooth);
 
         DynamicPrintConfig off_config = DynamicPrintConfig::full_print_config();
         off_config.set_deserialize_strict("timelapse_type", "2");
@@ -364,6 +400,193 @@ TEST_CASE("Timelapse enum values map to the reordered GUI choices", "[Config][Ti
         smooth_config.set_deserialize_strict("timelapse_type", "1");
         normalize_timelapse_for_spiral_vase(smooth_config);
         CHECK(smooth_config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlTraditional);
+    }
+}
+
+TEST_CASE("Progressive timelapse candidate helpers are deterministic", "[Config][Timelapse][ESP32][ProgressiveTimelapse]")
+{
+    auto point = [](double x, double y) {
+        return Point(scale_(x), scale_(y));
+    };
+    auto scan_summary = [](size_t foundation_count, size_t artwork_count) {
+        ProgressiveTimelapseScanSummary summary;
+        for (size_t i = 0; i < foundation_count; ++i)
+            summary.record_candidate(i, 0);
+        for (size_t i = 0; i < artwork_count; ++i)
+            summary.record_candidate(foundation_count + i, 1);
+        return summary;
+    };
+    auto count_before = [](const std::vector<size_t>& indices, size_t boundary) {
+        return size_t(std::count_if(indices.begin(), indices.end(), [boundary](size_t index) {
+            return index < boundary;
+        }));
+    };
+    auto turn_point = [&](double degrees) {
+        constexpr double pi = 3.14159265358979323846;
+        const double radians = degrees * pi / 180.0;
+        return point(1000.0 + 1000.0 * std::cos(radians),
+                     1000.0 * std::sin(radians));
+    };
+
+    SECTION("turn detection uses the frozen 75 degree boundary") {
+        CHECK_FALSE(progressive_timelapse_turn_at_least_75_degrees(
+            point(0.0, 0.0), point(1000.0, 0.0), turn_point(74.9)));
+        CHECK(progressive_timelapse_turn_at_least_75_degrees(
+            point(0.0, 0.0), point(1000.0, 0.0), turn_point(75.0)));
+    }
+
+    SECTION("only safe flat-art deposition roles are candidates") {
+        const std::vector<ExtrusionRole> allowed {
+            erBottomSurface, erTopSolidInfill, erInternalInfill, erSolidInfill, erGapFill
+        };
+        for (ExtrusionRole role : allowed)
+            CHECK(progressive_timelapse_role_allowed(role));
+
+        const std::vector<ExtrusionRole> excluded {
+            erNone, erPerimeter, erExternalPerimeter, erOverhangPerimeter, erIroning,
+            erBridgeInfill, erInternalBridgeInfill, erSkirt, erBrim,
+            erSupportMaterial, erSupportMaterialInterface, erSupportTransition,
+            erWipeTower, erCustom, erMixed
+        };
+        for (ExtrusionRole role : excluded)
+            CHECK_FALSE(progressive_timelapse_role_allowed(role));
+    }
+
+    SECTION("midpoint quantile selection matches the frozen formula") {
+        CHECK(progressive_timelapse_selected_candidate_indices(0, 300).empty());
+        CHECK(progressive_timelapse_selected_candidate_indices(10, 1).empty());
+        CHECK(progressive_timelapse_selected_candidate_indices(10, 5) == std::vector<size_t>{1, 3, 6, 8});
+        CHECK(progressive_timelapse_selected_candidate_indices(5, 10) == std::vector<size_t>{0, 1, 2, 3, 4});
+
+        const std::vector<size_t> default_target = progressive_timelapse_selected_candidate_indices(1000, 300);
+        REQUIRE(default_target.size() == 299);
+        CHECK(std::is_sorted(default_target.begin(), default_target.end()));
+        CHECK(std::adjacent_find(default_target.begin(), default_target.end()) == default_target.end());
+        for (size_t j = 0; j < default_target.size(); ++j)
+            CHECK(default_target[j] == ((2 * j + 1) * size_t(1000)) / (2 * default_target.size()));
+
+        const std::vector<size_t> exactly_enough = progressive_timelapse_selected_candidate_indices(299, 300);
+        REQUIRE(exactly_enough.size() == 299);
+        for (size_t i = 0; i < exactly_enough.size(); ++i)
+            CHECK(exactly_enough[i] == i);
+    }
+
+    SECTION("smart foundation allocation preserves single-tool midpoint behavior") {
+        ProgressiveTimelapseScanSummary single_tool;
+        for (size_t i = 0; i < 1000; ++i)
+            single_tool.record_candidate(i, 0);
+
+        CHECK_FALSE(single_tool.has_artwork_phase);
+        CHECK(single_tool.foundation_candidate_count == 1000);
+        CHECK(progressive_timelapse_selected_candidate_indices(single_tool, 300) ==
+              progressive_timelapse_selected_candidate_indices(size_t(1000), size_t(300)));
+    }
+
+    SECTION("smart foundation allocation caps the initial plain base phase") {
+        const ProgressiveTimelapseScanSummary target_300 = scan_summary(500, 700);
+        const std::vector<size_t> selected_300 = progressive_timelapse_selected_candidate_indices(target_300, 300);
+        REQUIRE(selected_300.size() == 299);
+        CHECK(count_before(selected_300, 500) == 30);
+        CHECK(selected_300.size() - count_before(selected_300, 500) == 269);
+        CHECK(std::is_sorted(selected_300.begin(), selected_300.end()));
+        CHECK(std::adjacent_find(selected_300.begin(), selected_300.end()) == selected_300.end());
+
+        const ProgressiveTimelapseScanSummary target_450 = scan_summary(500, 700);
+        const std::vector<size_t> selected_450 = progressive_timelapse_selected_candidate_indices(target_450, 450);
+        REQUIRE(selected_450.size() == 449);
+        CHECK(count_before(selected_450, 500) == 30);
+        CHECK(selected_450.size() - count_before(selected_450, 500) == 419);
+    }
+
+    SECTION("smart foundation allocation backfills unused phase budget") {
+        const ProgressiveTimelapseScanSummary tiny_artwork = scan_summary(500, 10);
+        const std::vector<size_t> selected_tiny_artwork = progressive_timelapse_selected_candidate_indices(tiny_artwork, 100);
+        REQUIRE(selected_tiny_artwork.size() == 99);
+        CHECK(count_before(selected_tiny_artwork, 500) == 89);
+        CHECK(selected_tiny_artwork.size() - count_before(selected_tiny_artwork, 500) == 10);
+
+        const ProgressiveTimelapseScanSummary tiny_foundation = scan_summary(5, 500);
+        const std::vector<size_t> selected_tiny_foundation = progressive_timelapse_selected_candidate_indices(tiny_foundation, 100);
+        REQUIRE(selected_tiny_foundation.size() == 99);
+        CHECK(count_before(selected_tiny_foundation, 5) == 5);
+        CHECK(selected_tiny_foundation.size() - count_before(selected_tiny_foundation, 5) == 94);
+
+        const ProgressiveTimelapseScanSummary insufficient_total = scan_summary(3, 2);
+        const std::vector<size_t> selected_all = progressive_timelapse_selected_candidate_indices(insufficient_total, 100);
+        REQUIRE(selected_all.size() == 5);
+        for (size_t i = 0; i < selected_all.size(); ++i)
+            CHECK(selected_all[i] == i);
+    }
+
+    SECTION("the first non-foundation tool defines the artwork phase boundary") {
+        ProgressiveTimelapseScanSummary summary;
+        summary.record_candidate(0, 2);
+        summary.record_candidate(1, 2);
+        summary.record_candidate(2, 5);
+        summary.record_candidate(3, 2);
+
+        CHECK(summary.has_foundation_tool);
+        CHECK(summary.foundation_tool == 2);
+        CHECK(summary.has_artwork_phase);
+        CHECK(summary.first_artwork_candidate_index == 2);
+        CHECK(summary.foundation_candidate_count == 2);
+        CHECK(summary.artwork_candidate_count() == 2);
+    }
+
+    SECTION("pending stroke ends become turns at continuous path boundaries") {
+        ProgressiveTimelapseCandidateTracker tracker;
+        ProgressiveTimelapseCandidateContext ctx { 7, 2, erInternalInfill };
+        CHECK(tracker.finish_extrusion_segment(ctx, point(0.0, 0.0), point(10.0, 0.0), nullptr).empty());
+
+        const std::vector<ProgressiveTimelapseCandidate> candidates =
+            tracker.begin_extrusion_segment(ctx, point(10.0, 0.0), point(10.0, 10.0));
+        REQUIRE(candidates.size() == 1);
+        CHECK(candidates.front().kind == ProgressiveTimelapseCandidateKind::Turn);
+        CHECK(candidates.front().context.layer_index == 7);
+        CHECK(candidates.front().context.tool == 2);
+        CHECK(candidates.front().context.role == erInternalInfill);
+        CHECK(candidates.front().point == point(10.0, 0.0));
+        CHECK(tracker.flush_pending_stroke_end().empty());
+    }
+
+    SECTION("continuous low-angle path boundaries do not create stroke-end frames") {
+        ProgressiveTimelapseCandidateTracker tracker;
+        ProgressiveTimelapseCandidateContext ctx { 1, 0, erTopSolidInfill };
+        CHECK(tracker.finish_extrusion_segment(ctx, point(0.0, 0.0), point(10.0, 0.0), nullptr).empty());
+        CHECK(tracker.begin_extrusion_segment(ctx, point(10.0, 0.0), point(20.0, 1.0)).empty());
+        CHECK(tracker.flush_pending_stroke_end().empty());
+    }
+
+    SECTION("layer tool or role changes flush pending stroke ends with original metadata") {
+        ProgressiveTimelapseCandidateTracker layer_tracker;
+        ProgressiveTimelapseCandidateContext old_ctx { 3, 1, erGapFill };
+        ProgressiveTimelapseCandidateContext new_layer { 4, 1, erGapFill };
+        CHECK(layer_tracker.finish_extrusion_segment(old_ctx, point(0.0, 0.0), point(10.0, 0.0), nullptr).empty());
+        std::vector<ProgressiveTimelapseCandidate> layer_candidates =
+            layer_tracker.begin_extrusion_segment(new_layer, point(10.0, 0.0), point(10.0, 10.0));
+        REQUIRE(layer_candidates.size() == 1);
+        CHECK(layer_candidates.front().kind == ProgressiveTimelapseCandidateKind::StrokeEnd);
+        CHECK(layer_candidates.front().context.layer_index == 3);
+        CHECK(layer_candidates.front().context.tool == 1);
+        CHECK(layer_candidates.front().context.role == erGapFill);
+
+        ProgressiveTimelapseCandidateTracker tool_tracker;
+        ProgressiveTimelapseCandidateContext new_tool { 3, 2, erGapFill };
+        CHECK(tool_tracker.finish_extrusion_segment(old_ctx, point(0.0, 0.0), point(10.0, 0.0), nullptr).empty());
+        std::vector<ProgressiveTimelapseCandidate> tool_candidates =
+            tool_tracker.begin_extrusion_segment(new_tool, point(10.0, 0.0), point(10.0, 10.0));
+        REQUIRE(tool_candidates.size() == 1);
+        CHECK(tool_candidates.front().kind == ProgressiveTimelapseCandidateKind::StrokeEnd);
+        CHECK(tool_candidates.front().context.tool == 1);
+
+        ProgressiveTimelapseCandidateTracker role_tracker;
+        ProgressiveTimelapseCandidateContext new_role { 3, 1, erSolidInfill };
+        CHECK(role_tracker.finish_extrusion_segment(old_ctx, point(0.0, 0.0), point(10.0, 0.0), nullptr).empty());
+        std::vector<ProgressiveTimelapseCandidate> role_candidates =
+            role_tracker.begin_extrusion_segment(new_role, point(10.0, 0.0), point(10.0, 10.0));
+        REQUIRE(role_candidates.size() == 1);
+        CHECK(role_candidates.front().kind == ProgressiveTimelapseCandidateKind::StrokeEnd);
+        CHECK(role_candidates.front().context.role == erGapFill);
     }
 }
 

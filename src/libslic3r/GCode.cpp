@@ -120,6 +120,210 @@ static std::string esp32_traditional_timelapse_gcode(const PrintConfig &config, 
     return gcode;
 }
 
+bool progressive_timelapse_role_allowed(ExtrusionRole role)
+{
+    return role == erBottomSurface ||
+           role == erTopSolidInfill ||
+           role == erInternalInfill ||
+           role == erSolidInfill ||
+           role == erGapFill;
+}
+
+bool progressive_timelapse_turn_at_least_75_degrees(const Point& a, const Point& b, const Point& c)
+{
+    const Vec2d incoming = (b - a).cast<double>();
+    const Vec2d outgoing = (c - b).cast<double>();
+    const double incoming_len = incoming.norm();
+    const double outgoing_len = outgoing.norm();
+    if (incoming_len < EPSILON || outgoing_len < EPSILON)
+        return false;
+    const double dot = std::clamp(incoming.dot(outgoing) / (incoming_len * outgoing_len), -1.0, 1.0);
+    constexpr double cos_75deg = 0.25881904510252074;
+    return dot <= cos_75deg;
+}
+
+static const char* progressive_timelapse_role_name(ExtrusionRole role)
+{
+    switch (role) {
+    case erBottomSurface:    return "BottomSurface";
+    case erTopSolidInfill:   return "TopSolidInfill";
+    case erInternalInfill:   return "InternalInfill";
+    case erSolidInfill:      return "SolidInfill";
+    case erGapFill:          return "GapFill";
+    default:                 return "Excluded";
+    }
+}
+
+void ProgressiveTimelapseScanSummary::record_candidate(size_t candidate_index, unsigned int tool)
+{
+    candidate_count = std::max(candidate_count, candidate_index + 1);
+
+    if (!has_foundation_tool) {
+        has_foundation_tool          = true;
+        foundation_tool              = tool;
+        foundation_candidate_count   = 1;
+        first_artwork_candidate_index = 0;
+        return;
+    }
+
+    if (!has_artwork_phase && tool != foundation_tool) {
+        has_artwork_phase             = true;
+        first_artwork_candidate_index = candidate_index;
+        foundation_candidate_count    = candidate_index;
+        return;
+    }
+
+    if (!has_artwork_phase)
+        foundation_candidate_count = candidate_index + 1;
+}
+
+size_t ProgressiveTimelapseScanSummary::artwork_candidate_count() const
+{
+    return has_artwork_phase && first_artwork_candidate_index < candidate_count ?
+        candidate_count - first_artwork_candidate_index : 0;
+}
+
+static std::vector<size_t> progressive_timelapse_midpoint_indices(size_t begin, size_t count, size_t selected)
+{
+    std::vector<size_t> indices;
+    indices.reserve(selected);
+    for (size_t j = 0; j < selected; ++j)
+        indices.push_back(begin + ((2 * j + 1) * count) / (2 * selected));
+    return indices;
+}
+
+std::vector<size_t> progressive_timelapse_selected_candidate_indices(size_t candidate_count, size_t target_frames)
+{
+    if (candidate_count == 0 || target_frames < 2)
+        return {};
+    const size_t budget   = target_frames - 1;
+    const size_t selected = std::min(candidate_count, budget);
+    return progressive_timelapse_midpoint_indices(0, candidate_count, selected);
+}
+
+std::vector<size_t> progressive_timelapse_selected_candidate_indices(const ProgressiveTimelapseScanSummary& summary, size_t target_frames)
+{
+    const std::vector<size_t> global = progressive_timelapse_selected_candidate_indices(summary.candidate_count, target_frames);
+    if (summary.candidate_count == 0 || target_frames < 2 || !summary.has_artwork_phase)
+        return global;
+
+    const size_t budget = target_frames - 1;
+    const size_t selected = std::min(summary.candidate_count, budget);
+    if (selected == 0)
+        return {};
+
+    const size_t foundation_count = std::min(summary.foundation_candidate_count, summary.candidate_count);
+    const size_t artwork_begin = std::min(summary.first_artwork_candidate_index, summary.candidate_count);
+    const size_t artwork_count = summary.artwork_candidate_count();
+    if (foundation_count == 0 || artwork_count == 0 || foundation_count + artwork_count != summary.candidate_count)
+        return global;
+
+    const size_t ten_percent = std::max<size_t>(1, static_cast<size_t>(std::llround(double(selected) * 0.10)));
+    size_t foundation_selected = std::min(foundation_count, std::min<size_t>(30, ten_percent));
+    size_t artwork_selected = selected - foundation_selected;
+
+    if (artwork_selected > artwork_count) {
+        const size_t unused = artwork_selected - artwork_count;
+        artwork_selected = artwork_count;
+        foundation_selected = std::min(foundation_count, foundation_selected + unused);
+    }
+    if (foundation_selected > foundation_count) {
+        const size_t unused = foundation_selected - foundation_count;
+        foundation_selected = foundation_count;
+        artwork_selected = std::min(artwork_count, artwork_selected + unused);
+    }
+
+    if (foundation_selected + artwork_selected != selected)
+        return global;
+
+    std::vector<size_t> indices = progressive_timelapse_midpoint_indices(0, foundation_count, foundation_selected);
+    std::vector<size_t> artwork = progressive_timelapse_midpoint_indices(artwork_begin, artwork_count, artwork_selected);
+    indices.insert(indices.end(), artwork.begin(), artwork.end());
+    return indices;
+}
+
+std::vector<ProgressiveTimelapseCandidate> ProgressiveTimelapseCandidateTracker::emit_candidate(
+    ProgressiveTimelapseCandidateKind kind,
+    const ProgressiveTimelapseCandidateContext& context,
+    const Point& point)
+{
+    if (last_candidate_valid &&
+        last_candidate_layer == context.layer_index &&
+        last_candidate_tool == context.tool &&
+        last_candidate_point == point) {
+        if (kind == ProgressiveTimelapseCandidateKind::Turn)
+            pending_stroke_end = Pending{};
+        return {};
+    }
+
+    last_candidate_valid = true;
+    last_candidate_layer = context.layer_index;
+    last_candidate_tool  = context.tool;
+    last_candidate_point = point;
+    return { ProgressiveTimelapseCandidate{ kind, context, point } };
+}
+
+std::vector<ProgressiveTimelapseCandidate> ProgressiveTimelapseCandidateTracker::begin_extrusion_segment(
+    const ProgressiveTimelapseCandidateContext& context,
+    const Point& a,
+    const Point& b)
+{
+    if (!pending_stroke_end.valid)
+        return {};
+
+    Pending pending = pending_stroke_end;
+    pending_stroke_end = Pending{};
+
+    const bool continuous =
+        progressive_timelapse_role_allowed(context.role) &&
+        pending.context.layer_index == context.layer_index &&
+        pending.context.tool == context.tool &&
+        pending.context.role == context.role &&
+        pending.point == a;
+    if (continuous) {
+        if (progressive_timelapse_turn_at_least_75_degrees(pending.previous_point, pending.point, b))
+            return emit_candidate(ProgressiveTimelapseCandidateKind::Turn, pending.context, pending.point);
+        return {};
+    }
+
+    return emit_candidate(ProgressiveTimelapseCandidateKind::StrokeEnd, pending.context, pending.point);
+}
+
+std::vector<ProgressiveTimelapseCandidate> ProgressiveTimelapseCandidateTracker::finish_extrusion_segment(
+    const ProgressiveTimelapseCandidateContext& context,
+    const Point& a,
+    const Point& b,
+    const Point* c)
+{
+    if (!progressive_timelapse_role_allowed(context.role))
+        return flush_pending_stroke_end();
+
+    if (c != nullptr && progressive_timelapse_turn_at_least_75_degrees(a, b, *c)) {
+        pending_stroke_end = Pending{};
+        return emit_candidate(ProgressiveTimelapseCandidateKind::Turn, context, b);
+    }
+
+    if (c == nullptr)
+        pending_stroke_end = Pending{ true, context, a, b };
+    return {};
+}
+
+std::vector<ProgressiveTimelapseCandidate> ProgressiveTimelapseCandidateTracker::flush_pending_stroke_end()
+{
+    if (!pending_stroke_end.valid)
+        return {};
+    Pending pending = pending_stroke_end;
+    pending_stroke_end = Pending{};
+    return emit_candidate(ProgressiveTimelapseCandidateKind::StrokeEnd, pending.context, pending.point);
+}
+
+static void append_gcode_block_with_eol(std::string& out, const std::string& block)
+{
+    out += block;
+    if (!out.empty() && out.back() != '\n')
+        out += '\n';
+}
+
 static std::string move_esp32_timelapse_block_to_layer_end(std::string gcode)
 {
     static constexpr std::string_view traditional_begin = "; ESP32_TIMELAPSE_TRADITIONAL_BEGIN layer=";
@@ -149,6 +353,211 @@ static std::string move_esp32_timelapse_block_to_layer_end(std::string gcode)
         gcode += '\n';
     gcode += block;
     return gcode;
+}
+
+bool GCode::progressive_timelapse_active() const
+{
+    return m_progressive_timelapse.mode != ProgressiveTimelapseMode::Disabled;
+}
+
+bool GCode::progressive_timelapse_scan_active() const
+{
+    return m_progressive_timelapse.mode == ProgressiveTimelapseMode::Scan;
+}
+
+void GCode::progressive_timelapse_prepare_emit(const PrintConfig& config, const ProgressiveTimelapseScanSummary& scan_summary)
+{
+    m_progressive_timelapse = ProgressiveTimelapseState{};
+    if (!print_config_uses_progressive_timelapse(config))
+        return;
+
+    const size_t target_frames = size_t(std::clamp(config.progressive_timelapse_target_frames.value, 2, 1000));
+    m_progressive_timelapse.mode = ProgressiveTimelapseMode::Emit;
+    m_progressive_timelapse.scan_summary = scan_summary;
+    m_progressive_timelapse.candidate_count = scan_summary.candidate_count;
+    m_progressive_timelapse.selected_candidate_indices =
+        progressive_timelapse_selected_candidate_indices(scan_summary, target_frames);
+}
+
+Point GCode::progressive_timelapse_gcode_point(const Point& point) const
+{
+    Vec2d extruder_offset = Vec2d::Zero();
+    if (const Extruder* extruder = m_writer.extruder(); extruder != nullptr)
+        extruder_offset = m_config.extruder_offset.get_at(extruder->id());
+    const Vec2d gcode_point = unscale(point) + m_origin - extruder_offset;
+    return scaled<coord_t>(Vec2d(
+        GCodeFormatter::quantize_xyzf(gcode_point.x()),
+        GCodeFormatter::quantize_xyzf(gcode_point.y())));
+}
+
+std::string GCode::progressive_timelapse_register_candidate(const ProgressiveTimelapseCandidate& candidate)
+{
+    if (!progressive_timelapse_active())
+        return {};
+
+    const size_t candidate_index = m_progressive_timelapse.seen_candidates++;
+
+    if (progressive_timelapse_scan_active()) {
+        m_progressive_timelapse.scan_summary.record_candidate(candidate_index, candidate.context.tool);
+        return {};
+    }
+
+    if (m_progressive_timelapse.next_selected_index >= m_progressive_timelapse.selected_candidate_indices.size() ||
+        m_progressive_timelapse.selected_candidate_indices[m_progressive_timelapse.next_selected_index] != candidate_index) {
+        return {};
+    }
+    ++m_progressive_timelapse.next_selected_index;
+    const size_t frame = ++m_progressive_timelapse.emitted_frames;
+    const char* kind_name = candidate.kind == ProgressiveTimelapseCandidateKind::Turn ? "turn" : "stroke_end";
+
+    std::string gcode;
+    gcode += "; ESP_TIMELAPSE_PROGRESSIVE_BEGIN mode=progressive frame=" + std::to_string(frame) +
+             " candidate=" + std::to_string(candidate_index + 1) +
+             " layer=" + std::to_string(candidate.context.layer_index) +
+             " kind=" + kind_name +
+             " role=" + progressive_timelapse_role_name(candidate.context.role) +
+             Slic3r::format(" x=%.3f y=%.3f\n", unscale<double>(candidate.point.x()), unscale<double>(candidate.point.y()));
+    gcode += "M400\n";
+    append_gcode_block_with_eol(gcode, esp32_timelapse_command(m_config));
+    gcode += "G4 P" + std::to_string(m_config.esp32_timelapse_dwell_ms.value) + "\n";
+    gcode += "; ESP_TIMELAPSE_PROGRESSIVE_END\n";
+    return gcode;
+}
+
+std::string GCode::progressive_timelapse_flush_pending_stroke_end()
+{
+    std::string gcode;
+    for (const ProgressiveTimelapseCandidate& candidate : m_progressive_timelapse.candidate_tracker.flush_pending_stroke_end())
+        gcode += progressive_timelapse_register_candidate(candidate);
+    return gcode;
+}
+
+std::string GCode::progressive_timelapse_before_extrusion_segment(const ExtrusionPath& path, const Point& a, const Point& b)
+{
+    if (!progressive_timelapse_active())
+        return {};
+
+    std::string gcode;
+    const ProgressiveTimelapseCandidateContext context {
+            m_layer_index,
+            m_writer.extruder() != nullptr ? m_writer.extruder()->id() : 0,
+            path.is_force_no_extrusion() ? erNone : path.role()
+    };
+    const Point pa = progressive_timelapse_gcode_point(a);
+    const Point pb = progressive_timelapse_gcode_point(b);
+    for (const ProgressiveTimelapseCandidate& candidate :
+         m_progressive_timelapse.candidate_tracker.begin_extrusion_segment(context, pa, pb))
+        gcode += progressive_timelapse_register_candidate(candidate);
+    return gcode;
+}
+
+std::string GCode::progressive_timelapse_after_extrusion_segment(const ExtrusionPath& path, const Point& a, const Point& b, const Point* c)
+{
+    if (!progressive_timelapse_active())
+        return {};
+
+    std::string gcode;
+    const ProgressiveTimelapseCandidateContext context {
+            m_layer_index,
+            m_writer.extruder() != nullptr ? m_writer.extruder()->id() : 0,
+            path.is_force_no_extrusion() ? erNone : path.role()
+    };
+    const Point pa = progressive_timelapse_gcode_point(a);
+    const Point pb = progressive_timelapse_gcode_point(b);
+    Point pc;
+    const Point* pc_ptr = nullptr;
+    if (c != nullptr) {
+        pc = progressive_timelapse_gcode_point(*c);
+        pc_ptr = &pc;
+    }
+    for (const ProgressiveTimelapseCandidate& candidate :
+         m_progressive_timelapse.candidate_tracker.finish_extrusion_segment(context, pa, pb, pc_ptr))
+        gcode += progressive_timelapse_register_candidate(candidate);
+    return gcode;
+}
+
+std::string GCode::progressive_timelapse_final_gcode(const PrintConfig& config)
+{
+    if (!print_config_uses_progressive_timelapse(config))
+        return {};
+
+    std::string gcode = progressive_timelapse_flush_pending_stroke_end();
+    if (m_progressive_timelapse.mode == ProgressiveTimelapseMode::Emit &&
+        m_progressive_timelapse.seen_candidates != m_progressive_timelapse.candidate_count) {
+        throw Slic3r::RuntimeError(Slic3r::format(
+            "Progressive timelapse candidate scan mismatch: scanned %1%, emitted %2%.",
+            m_progressive_timelapse.candidate_count,
+            m_progressive_timelapse.seen_candidates));
+    }
+    const size_t frame = ++m_progressive_timelapse.emitted_frames;
+    gcode += "; ESP_TIMELAPSE_PROGRESSIVE_BEGIN mode=progressive frame=" + std::to_string(frame) +
+             " candidate=final_complete layer=" + std::to_string(m_layer_index) +
+             " kind=final_complete selected_candidates=" + std::to_string(m_progressive_timelapse.selected_candidate_indices.size()) +
+             " scanned_candidates=" + std::to_string(m_progressive_timelapse.candidate_count) +
+             " emitted_candidates=" + std::to_string(m_progressive_timelapse.seen_candidates) + "\n";
+    gcode += "M400\n";
+    append_gcode_block_with_eol(gcode, esp32_timelapse_command(config));
+    gcode += "G4 P" + std::to_string(config.esp32_timelapse_dwell_ms.value) + "\n";
+    gcode += "; ESP_TIMELAPSE_PROGRESSIVE_END\n";
+    return gcode;
+}
+
+ProgressiveTimelapseScanSummary GCode::progressive_timelapse_scan_candidates(
+    const Print& print,
+    const ToolOrdering& tool_ordering,
+    const std::vector<const PrintInstance*>& print_object_instances_ordering,
+    const std::vector<std::pair<coordf_t, std::vector<LayerToPrint>>>& layers_to_print,
+    unsigned int initial_extruder_id) const
+{
+    GCode scanner;
+    scanner.m_curr_print = const_cast<Print*>(&print);
+    scanner.m_writer.set_is_bbl_machine(print.is_BBL_printer());
+    scanner.apply_print_config(print.config());
+    scanner.set_extruders(tool_ordering.all_extruders());
+    scanner.m_layer_count = m_layer_count;
+    scanner.m_enable_cooling_markers = m_enable_cooling_markers;
+    scanner.m_placeholder_parser_integration.parser = print.placeholder_parser();
+    scanner.m_placeholder_parser_integration.parser.update_timestamp();
+    scanner.m_placeholder_parser_integration.parser.update_user_name();
+    scanner.m_placeholder_parser_integration.context.rng =
+        std::mt19937(std::chrono::high_resolution_clock::now().time_since_epoch().count());
+    scanner.m_placeholder_parser_integration.context.global_config = std::make_unique<DynamicConfig>();
+    print.update_object_placeholders(scanner.m_placeholder_parser_integration.parser.config_writable(), ".gcode");
+    scanner.m_placeholder_parser_integration.init(scanner.m_writer);
+    scanner.m_cooling_buffer = make_unique<CoolingBuffer>(scanner);
+    scanner.m_cooling_buffer->set_current_extruder(initial_extruder_id);
+    scanner.m_pa_processor = std::make_unique<AdaptivePAProcessor>(scanner, tool_ordering.all_extruders());
+    scanner.preamble();
+    scanner.m_ooze_prevention.enable = print.config().ooze_prevention.value && !print.config().single_extruder_multi_material;
+    std::function<void(void)> throw_if_canceled_func = [&print]() { print.throw_if_canceled(); };
+    scanner.m_seam_placer.init(print, throw_if_canceled_func);
+    scanner.placeholder_parser().set("initial_tool", initial_extruder_id);
+    scanner.placeholder_parser().set("initial_extruder", initial_extruder_id);
+    scanner.placeholder_parser().set("initial_no_support_tool", initial_extruder_id);
+    scanner.placeholder_parser().set("initial_no_support_extruder", initial_extruder_id);
+    scanner.placeholder_parser().set("current_extruder", initial_extruder_id);
+    scanner.placeholder_parser().set("retraction_distance_when_cut", scanner.m_config.retraction_distances_when_cut.get_at(initial_extruder_id));
+    scanner.placeholder_parser().set("long_retraction_when_cut", scanner.m_config.long_retractions_when_cut.get_at(initial_extruder_id));
+    scanner.placeholder_parser().set("temperature", new ConfigOptionInts(print.config().nozzle_temperature));
+    scanner.placeholder_parser().set("retraction_distances_when_cut", new ConfigOptionFloats(scanner.m_config.retraction_distances_when_cut));
+    scanner.placeholder_parser().set("long_retractions_when_cut", new ConfigOptionBools(scanner.m_config.long_retractions_when_cut));
+    scanner.placeholder_parser().set("total_layer_count", scanner.m_layer_count);
+    if (initial_extruder_id != static_cast<unsigned int>(-1))
+        scanner.m_writer.toolchange(initial_extruder_id);
+
+    scanner.m_progressive_timelapse.mode = ProgressiveTimelapseMode::Scan;
+
+    size_t layer_to_print_idx = 0;
+    for (const std::pair<coordf_t, std::vector<LayerToPrint>>& layer : layers_to_print) {
+        const LayerTools& layer_tools = tool_ordering.tools_for_layer(layer.first);
+        scanner.process_layer(print, layer.second, layer_tools, &layer == &layers_to_print.back(),
+                              &print_object_instances_ordering, size_t(-1));
+        ++layer_to_print_idx;
+        (void)layer_to_print_idx;
+    }
+    scanner.progressive_timelapse_flush_pending_stroke_end();
+    scanner.m_progressive_timelapse.scan_summary.candidate_count = scanner.m_progressive_timelapse.seen_candidates;
+    return scanner.m_progressive_timelapse.scan_summary;
 }
 
 static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
@@ -1394,6 +1803,7 @@ std::string WipeTowerIntegration::tool_change(GCode& gcodegen, int extruder_id, 
                                               bool local_z_unplanned, double local_z_nominal_layer_z)
 {
     std::string gcode;
+    gcode += gcodegen.progressive_timelapse_flush_pending_stroke_end();
     auto realign_nominal_toolchange_idx = [&](int requested_extruder_id) {
         if (requested_extruder_id < 0 || m_layer_idx < 0 || m_layer_idx >= (int)m_tool_changes.size())
             return;
@@ -2627,6 +3037,7 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
     m_last_width   = 0.f;
     m_deferred_esp32_layer_index  = -1;
     m_deferred_esp32_layer_height = 0.0;
+    m_progressive_timelapse = ProgressiveTimelapseState{};
     m_is_role_based_fan_on.fill(false);
 #if ENABLE_GCODE_VIEWER_DATA_CHECKING
     m_last_mm3_per_mm = 0.;
@@ -3483,6 +3894,12 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
             // Process all layers of all objects (non-sequential mode) with a parallel pipeline:
             // Generate G-code, run the filters (vase mode, cooling buffer), run the G-code analyser
             // and export G-code into file.
+            if (print_config_uses_progressive_timelapse(print.config())) {
+                ToolOrdering progressive_scan_tool_ordering = tool_ordering;
+                const ProgressiveTimelapseScanSummary progressive_scan_summary = this->progressive_timelapse_scan_candidates(
+                    print, progressive_scan_tool_ordering, print_object_instances_ordering, layers_to_print, initial_extruder_id);
+                this->progressive_timelapse_prepare_emit(print.config(), progressive_scan_summary);
+            }
             this->process_layers(print, tool_ordering, print_object_instances_ordering, layers_to_print, file);
             // BBS: close powerlost recovery
             {
@@ -3501,6 +3918,8 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
                     m_deferred_esp32_layer_height = 0.0;
                 }
             }
+            if (print_config_uses_progressive_timelapse(print.config()))
+                file.write(this->progressive_timelapse_final_gcode(print.config()));
         }
     }
     // BBS: the last retraction
@@ -5367,7 +5786,6 @@ LayerResult GCode::process_layer(const Print& print,
     if (layer_tools.extruders.empty())
         // Nothing to extrude.
         return result;
-
     // Extract 1st object_layer and support_layer of this set of layers with an equal print_z.
     coordf_t print_z = layer.print_z;
     // BBS: using layer id to judge whether the layer is first layer is wrong. Because if the normal
@@ -7343,8 +7761,10 @@ LayerResult GCode::process_layer(const Print& print,
         }
     }
 
+    gcode += progressive_timelapse_flush_pending_stroke_end();
+
     // Capture the completed layer. This avoids an empty first frame and ensures the final model layer is photographed.
-    if (esp32_timelapse_enabled(m_config)) {
+    if (esp32_timelapse_enabled(m_config) && m_config.timelapse_type.value != TimelapseType::tlProgressive) {
         if (last_layer && m_wipe_tower) {
             m_deferred_esp32_layer_index  = m_layer_index;
             m_deferred_esp32_layer_height = layer.height;
@@ -8131,6 +8551,14 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
         auto target_z       = get_sloped_z(sloped->slope_begin.z_ratio);
         slope_need_z_travel = m_writer.will_move_z(target_z);
     }
+
+    if (progressive_timelapse_active()) {
+        if (path.polyline.points.size() >= 2)
+            gcode += progressive_timelapse_before_extrusion_segment(path, path.polyline.points.front(), path.polyline.points[1]);
+        else
+            gcode += progressive_timelapse_flush_pending_stroke_end();
+    }
+
     // Move to first point of extrusion path
     // path is 2D. But in slope lift case, lift z is done in travel_to function.
     // Add m_need_change_layer_lift_z when change_layer in case of no lift if m_last_pos is equal to path.first_point() by chance
@@ -8676,7 +9104,8 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
             if (!m_config.enable_arc_fitting || path.polyline.fitting_result.empty() || m_config.spiral_mode || sloped != nullptr) {
                 double path_length  = 0.;
                 double total_length = sloped == nullptr ? 0. : path.polyline.length() * SCALING_FACTOR;
-                for (const Line& line : path.polyline.lines()) {
+                for (size_t point_index = 1; point_index < path.polyline.points.size(); ++point_index) {
+                    const Line line(path.polyline.points[point_index - 1], path.polyline.points[point_index]);
                     std::string  tempDescription = description;
                     const double line_length     = line.length() * SCALING_FACTOR;
                     if (line_length < EPSILON)
@@ -8704,6 +9133,8 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
                         gcode += m_writer.extrude_to_xyz(dest3d, dE * e_ratio, GCodeWriter::full_gcode_comment ? tempDescription : "",
                                                          path.is_force_no_extrusion());
                     }
+                    const Point* next_point = point_index + 1 < path.polyline.points.size() ? &path.polyline.points[point_index + 1] : nullptr;
+                    gcode += progressive_timelapse_after_extrusion_segment(path, line.a, line.b, next_point);
                 }
             } else {
                 // BBS: start to generate gcode from arc fitting data which includes line and arc
@@ -8732,6 +9163,16 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
                             gcode += m_writer.extrude_to_xy(this->point_to_gcode(line.b), dE,
                                                             GCodeWriter::full_gcode_comment ? tempDescription : "",
                                                             path.is_force_no_extrusion());
+                            // Progressive timelapse keeps arc-fitting conservative:
+                            // only real emitted linear segments can form turn candidates.
+                            // Linear-to-arc or arc-to-linear seams are not expanded into
+                            // approximate tangent turns, so scan and emit use identical
+                            // segment boundaries and may safely choose fewer candidates.
+                            const bool has_next_linear_point = point_index + 1 < end_index + 1;
+                            const bool has_later_fitting     = fitting_index + 1 < fitting_result.size();
+                            const Point* next_point = has_next_linear_point ? &path.polyline.points[point_index + 1] :
+                                                      (has_later_fitting ? &line.b : nullptr);
+                            gcode += progressive_timelapse_after_extrusion_segment(path, line.a, line.b, next_point);
                         }
                         break;
                     }
@@ -8755,6 +9196,8 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
                                                             arc.direction == ArcDirection::Arc_Dir_CCW,
                                                             GCodeWriter::full_gcode_comment ? tempDescription : "",
                                                             path.is_force_no_extrusion());
+                        if (fitting_index + 1 == fitting_result.size())
+                            gcode += progressive_timelapse_after_extrusion_segment(path, arc.start_point, arc.end_point, nullptr);
                         break;
                     }
                     default:
@@ -8878,6 +9321,10 @@ std::string GCode::_extrude(const ExtrusionPath& path, std::string description, 
                 Vec3d dest3d(p(0), p(1), get_sloped_z(z_ratio));
                 gcode += m_writer.extrude_to_xyz(dest3d, dE * e_ratio, GCodeWriter::full_gcode_comment ? tempDescription : "");
             }
+            const Point segment_a = pre_processed_point.p;
+            const Point segment_b = processed_point.p;
+            const Point* next_point = i + 1 < new_points.size() ? &new_points[i + 1].p : nullptr;
+            gcode += progressive_timelapse_after_extrusion_segment(path, segment_a, segment_b, next_point);
 
             prev = p;
         }
@@ -8970,6 +9417,7 @@ std::string GCode::travel_to(const Point& point, ExtrusionRole role, std::string
     // Save state of use_external_mp_once for the case that will be needed to call twice m_avoid_crossing_perimeters.travel_to.
     const bool  used_external_mp_once = m_avoid_crossing_perimeters.used_external_mp_once();
     std::string gcode;
+    gcode += progressive_timelapse_flush_pending_stroke_end();
 
     // Orca: we don't need to optimize the Klipper as only set once
     double       jerk_to_set         = 0.0;
@@ -9302,11 +9750,12 @@ std::string GCode::set_extruder(unsigned int extruder_id, double print_z, bool b
     if (!m_writer.need_toolchange(extruder_id))
         return "";
 
+    std::string gcode = progressive_timelapse_flush_pending_stroke_end();
+
     // if we are running a single-extruder setup, just set the extruder and return nothing
     if (!m_writer.multiple_extruders) {
         this->placeholder_parser().set("current_extruder", extruder_id);
 
-        std::string gcode;
         // Append the filament start G-code.
         const std::string& filament_start_gcode = m_config.filament_start_gcode.get_at(extruder_id);
         if (!filament_start_gcode.empty()) {
@@ -9338,7 +9787,7 @@ std::string GCode::set_extruder(unsigned int extruder_id, double print_z, bool b
     m_toolchange_count++;
 
     // prepend retraction on the current extruder
-    std::string gcode = this->retract(true, false);
+    gcode += this->retract(true, false);
 
     // Always reset the extrusion path, even if the tool change retract is set to zero.
     m_wipe.reset_path();

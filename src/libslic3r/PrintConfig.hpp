@@ -2038,21 +2038,21 @@ inline bool timelapse_type_compatible_with_spiral_vase(TimelapseType type)
 
 inline bool normalize_timelapse_for_spiral_vase(DynamicPrintConfig& config)
 {
-    auto* timelapse = config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
-    if (timelapse == nullptr || timelapse_type_compatible_with_spiral_vase(timelapse->value))
+    auto* timelapse = config.option("timelapse_type");
+    if (timelapse == nullptr || timelapse_type_compatible_with_spiral_vase(static_cast<TimelapseType>(timelapse->getInt())))
         return false;
 
-    timelapse->value = TimelapseType::tlTraditional;
+    timelapse->setInt(TimelapseType::tlTraditional);
     return true;
 }
 
 inline bool normalize_timelapse_for_bambu_ui(DynamicPrintConfig& config)
 {
-    auto* timelapse = config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
-    if (timelapse == nullptr || timelapse->value != TimelapseType::tlProgressive)
+    auto* timelapse = config.option("timelapse_type");
+    if (timelapse == nullptr || timelapse->getInt() != TimelapseType::tlProgressive)
         return false;
 
-    timelapse->value = TimelapseType::tlOff;
+    timelapse->setInt(TimelapseType::tlOff);
     return true;
 }
 
@@ -2068,8 +2068,7 @@ inline bool dynamic_print_config_uses_legacy_smooth_timelapse(
     const DynamicPrintConfig& process_config,
     const DynamicPrintConfig& /*printer_config*/)
 {
-    const auto* timelapse_type = process_config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
-    return timelapse_type != nullptr && timelapse_type->value == TimelapseType::tlSmooth;
+    return process_config.has("timelapse_type") && process_config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlSmooth;
 }
 
 inline bool dynamic_print_config_uses_legacy_smooth_timelapse(const DynamicPrintConfig& merged_config)
@@ -2081,8 +2080,7 @@ inline bool dynamic_print_config_uses_smooth_timelapse_tower(
     const DynamicPrintConfig& process_config,
     const DynamicPrintConfig& printer_config)
 {
-    const auto* timelapse_type = process_config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
-    return timelapse_type != nullptr && timelapse_type->value == TimelapseType::tlSmooth;
+    return process_config.has("timelapse_type") && process_config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlSmooth;
 }
 
 inline bool dynamic_print_config_uses_smooth_timelapse_tower(const DynamicPrintConfig& merged_config)

@@ -367,6 +367,14 @@ TEST_CASE("Timelapse enum values map to the reordered GUI choices", "[Config][Ti
 
     SECTION("the development command name migrates to the U1-compatible macro") {
         DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+        config.set_deserialize_strict("supports_cyberbrick_timelapse", "1");
+        config.set_deserialize_strict("cyberbrick_timelapse_gcode", "CYBERBRICK_SHOT");
+        config.set_deserialize_strict("cyberbrick_timelapse_dwell_ms", "1000");
+        config.set_deserialize_strict("cyberbrick_timelapse_park_x", "125");
+        CHECK(config.opt_bool("supports_esp32_timelapse"));
+        CHECK(config.opt_string("esp32_timelapse_gcode") == "ESP_TIMELAPSE_SHOT");
+        CHECK(config.opt_int("esp32_timelapse_dwell_ms") == 2000);
+        CHECK(config.opt_float("esp32_timelapse_park_x") == Catch::Approx(125));
         config.set_deserialize_strict("esp32_timelapse_gcode", "ESP32_TIMELAPSE_SHOT");
         CHECK(config.opt_string("esp32_timelapse_gcode") == "ESP_TIMELAPSE_SHOT");
     }

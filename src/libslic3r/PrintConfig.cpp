@@ -7907,6 +7907,12 @@ size_t get_config_idx(const ConfigBase &config, ConfigFlowDomain domain, unsigne
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)
 {
+    // Normalize old printer presets before validating the canonical option value.
+    if (opt_key == "supports_cyberbrick_timelapse")
+        opt_key = "supports_esp32_timelapse";
+    else if (boost::starts_with(opt_key, "cyberbrick_timelapse_"))
+        opt_key.replace(0, sizeof("cyberbrick") - 1, "esp32");
+
     //BBS: handle legacy options
     if (opt_key == "enable_wipe_tower") {
         opt_key = "enable_prime_tower";
@@ -7982,7 +7988,7 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
                 ReplaceString(value, split_key, copy_key);
             }
         }
-    } else if (opt_key == "esp32_timelapse_gcode" && value == "ESP32_TIMELAPSE_SHOT") {
+    } else if (opt_key == "esp32_timelapse_gcode" && (value == "ESP32_TIMELAPSE_SHOT" || value == "CYBERBRICK_SHOT")) {
         value = "ESP_TIMELAPSE_SHOT";
     } else if (opt_key == "esp32_timelapse_dwell_ms") {
         try {

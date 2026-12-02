@@ -7,6 +7,7 @@
 #include "Geometry.hpp"
 #include "I18N.hpp"
 #include "Layer.hpp"
+#include "MixedLayerHeight.hpp"
 #include "MutablePolygon.hpp"
 #include "PrintConfig.hpp"
 #include "Support/SupportMaterial.hpp"
@@ -72,6 +73,119 @@ using namespace std::literals;
 #endif
 
 namespace Slic3r {
+
+namespace {
+
+void scale_mixed_layer_internal_wall_path(ExtrusionPath &path, const double combined_height)
+{
+    if (path.role() != erPerimeter || path.height <= EPSILON || combined_height <= path.height + EPSILON)
+        return;
+
+    const double ratio = combined_height / double(path.height);
+    path.mm3_per_mm *= ratio;
+    path.height = float(combined_height);
+}
+
+void scale_mixed_layer_internal_wall_entity(ExtrusionEntity &entity, const double combined_height)
+{
+    if (auto *sloped_loop = dynamic_cast<ExtrusionLoopSloped*>(&entity)) {
+        for (ExtrusionPath &path : sloped_loop->paths)
+            scale_mixed_layer_internal_wall_path(path, combined_height);
+        for (ExtrusionPathSloped &path : sloped_loop->starts)
+            scale_mixed_layer_internal_wall_path(path, combined_height);
+        for (ExtrusionPathSloped &path : sloped_loop->ends)
+            scale_mixed_layer_internal_wall_path(path, combined_height);
+    } else if (auto *loop = dynamic_cast<ExtrusionLoop*>(&entity)) {
+        for (ExtrusionPath &path : loop->paths)
+            scale_mixed_layer_internal_wall_path(path, combined_height);
+    } else if (auto *multipath = dynamic_cast<ExtrusionMultiPath*>(&entity)) {
+        for (ExtrusionPath &path : multipath->paths)
+            scale_mixed_layer_internal_wall_path(path, combined_height);
+    } else if (auto *path = dynamic_cast<ExtrusionPath*>(&entity)) {
+        scale_mixed_layer_internal_wall_path(*path, combined_height);
+    } else if (auto *collection = dynamic_cast<ExtrusionEntityCollection*>(&entity)) {
+        for (ExtrusionEntity *child : collection->entities)
+            scale_mixed_layer_internal_wall_entity(*child, combined_height);
+    }
+}
+
+void scale_mixed_layer_internal_walls(ExtrusionEntityCollection &collection, const double combined_height)
+{
+    for (ExtrusionEntity *entity : collection.entities)
+        scale_mixed_layer_internal_wall_entity(*entity, combined_height);
+}
+
+void remove_mixed_layer_internal_walls(ExtrusionEntityCollection &collection)
+{
+    for (auto it = collection.entities.begin(); it != collection.entities.end();) {
+        ExtrusionEntity *entity = *it;
+        if (entity->role() == erPerimeter) {
+            delete entity;
+            it = collection.entities.erase(it);
+            continue;
+        }
+
+        if (auto *child_collection = dynamic_cast<ExtrusionEntityCollection*>(entity)) {
+            remove_mixed_layer_internal_walls(*child_collection);
+            if (child_collection->empty()) {
+                delete child_collection;
+                it = collection.entities.erase(it);
+                continue;
+            }
+        }
+
+        ++it;
+    }
+}
+
+std::vector<double> print_object_layer_heights(const LayerPtrs &layers)
+{
+    std::vector<double> heights;
+    heights.reserve(layers.size());
+    for (const Layer *layer : layers)
+        heights.push_back(layer->height);
+    return heights;
+}
+
+double mixed_nozzle_reference_layer_height(const std::vector<double> &layer_heights)
+{
+    double reference_height = 0.;
+    for (const double layer_height : layer_heights) {
+        if (layer_height <= 0.)
+            continue;
+        reference_height = reference_height <= 0. ? layer_height : std::min(reference_height, layer_height);
+    }
+    return reference_height;
+}
+
+double mixed_layer_group_height(const LayerPtrs &layers, const size_t target_layer_idx, const size_t num_layers)
+{
+    double height = 0.;
+    const size_t first_layer_idx = target_layer_idx + 1 - num_layers;
+    for (size_t layer_idx = first_layer_idx; layer_idx <= target_layer_idx; ++layer_idx)
+        height += layers[layer_idx]->height;
+    return height;
+}
+
+int mixed_nozzle_outer_wall_filament(const PrintRegion &region)
+{
+    const int wall_filament = std::max(1, region.config().wall_filament.value);
+    return std::max(1, region.config().outer_wall_filament.value > 0 ?
+                           region.config().outer_wall_filament.value :
+                           wall_filament);
+}
+
+double mixed_nozzle_diameter_for_filament(const PrintConfig &config, const int filament)
+{
+    return config.nozzle_diameter.get_at(std::max(1, filament) - 1);
+}
+
+double mixed_nozzle_max_layer_height_for_filament(const PrintConfig &config, const int filament)
+{
+    return config.max_layer_height.get_at(std::max(1, filament) - 1);
+}
+
+} // namespace
 
 // Constructor is called from the main thread, therefore all Model / ModelObject / ModelIntance data are valid.
 PrintObject::PrintObject(Print* print, ModelObject* model_object, const Transform3d& trafo, PrintInstances&& instances) :
@@ -399,6 +513,9 @@ void PrintObject::make_perimeters()
     );
     m_print->throw_if_canceled();
     BOOST_LOG_TRIVIAL(debug) << "Generating perimeters in parallel - end";
+
+    this->combine_internal_walls();
+    m_print->throw_if_canceled();
 
     this->set_done(posPerimeters);
 }
@@ -927,6 +1044,14 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "detect_overhang_wall"
             || opt_key == "initial_layer_line_width"
             || opt_key == "inner_wall_line_width"
+            || opt_key == "inner_wall_combination"
+            || opt_key == "inner_wall_combination_max_layer_height"
+            || opt_key == "mixed_nozzle_mode"
+            || opt_key == "mixed_nozzle_inner_wall_combination"
+            || opt_key == "mixed_nozzle_auto_coarse_layer_height"
+            || opt_key == "mixed_nozzle_coarse_layer_height"
+            || opt_key == "mixed_nozzle_auto_layer_height_ratio"
+            || opt_key == "mixed_nozzle_layer_height_ratio"
             || opt_key == "infill_wall_overlap"
             || opt_key == "top_bottom_infill_wall_overlap"
             || opt_key == "external_infill_margin"
@@ -1109,6 +1234,13 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "infill_multiline"
             || opt_key == "infill_combination"
             || opt_key == "infill_combination_max_layer_height"
+            || opt_key == "mixed_nozzle_mode"
+            || opt_key == "mixed_nozzle_sparse_infill_combination"
+            || opt_key == "mixed_nozzle_internal_solid_infill_combination"
+            || opt_key == "mixed_nozzle_auto_coarse_layer_height"
+            || opt_key == "mixed_nozzle_coarse_layer_height"
+            || opt_key == "mixed_nozzle_auto_layer_height_ratio"
+            || opt_key == "mixed_nozzle_layer_height_ratio"
             || opt_key == "bottom_shell_thickness"
             || opt_key == "top_shell_thickness"
             || opt_key == "minimum_sparse_infill_area"
@@ -1171,6 +1303,7 @@ bool PrintObject::invalidate_state_by_config_options(
             steps.emplace_back(posPrepareInfill);
         } else if (
                opt_key == "outer_wall_line_width"
+            || opt_key == "outer_wall_filament"
             || opt_key == "wall_filament"
             || opt_key == "fuzzy_skin"
             || opt_key == "fuzzy_skin_thickness"
@@ -3246,7 +3379,27 @@ PrintObjectConfig PrintObject::object_config_from_model_object(const PrintObject
 }
 
 const std::string                                                    key_extruder { "extruder" };
-static constexpr const std::initializer_list<const std::string_view> keys_extruders { "sparse_infill_filament"sv, "solid_infill_filament"sv, "wall_filament"sv };
+static constexpr const std::initializer_list<const std::string_view> keys_extruders { "sparse_infill_filament"sv, "solid_infill_filament"sv, "wall_filament"sv, "outer_wall_filament"sv };
+
+static bool has_role_filament_override(const DynamicPrintConfig &config)
+{
+    for (const std::string_view key : keys_extruders)
+        if (config.has(std::string(key)))
+            return true;
+    return false;
+}
+
+static bool has_role_specific_filaments(const PrintRegionConfig &config)
+{
+    const int wall   = config.wall_filament.value;
+    const int outer  = config.outer_wall_filament.value > 0 ? config.outer_wall_filament.value : wall;
+    const int sparse = config.sparse_infill_filament.value;
+    const int solid  = config.solid_infill_filament.value;
+
+    return (outer > 0 && wall > 0 && outer != wall) ||
+           (sparse > 0 && wall > 0 && sparse != wall) ||
+           (solid > 0 && wall > 0 && solid != wall);
+}
 
 static void apply_to_print_region_config(PrintRegionConfig &out, const DynamicPrintConfig &in)
 {
@@ -3254,10 +3407,16 @@ static void apply_to_print_region_config(PrintRegionConfig &out, const DynamicPr
     auto *opt_extruder = in.opt<ConfigOptionInt>(key_extruder);
     if (opt_extruder)
         if (int extruder = opt_extruder->value; extruder != 0) {
-            // Not a default extruder.
-            out.sparse_infill_filament.value = extruder;
-            out.solid_infill_filament.value  = extruder;
-            out.wall_filament.value          = extruder;
+            const bool preserve_global_role_mapping =
+                has_role_specific_filaments(out) && !has_role_filament_override(in);
+            if (!preserve_global_role_mapping) {
+                // A generic object/tool assignment applies to every role only
+                // when the inherited process does not explicitly split roles.
+                out.sparse_infill_filament.value = extruder;
+                out.solid_infill_filament.value  = extruder;
+                out.wall_filament.value          = extruder;
+                out.outer_wall_filament.value    = extruder;
+            }
         }
     // 2) Copy the rest of the values.
     for (auto it = in.cbegin(); it != in.cend(); ++ it)
@@ -3294,6 +3453,7 @@ PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &defau
     // Clamp invalid extruders to the default extruder (with index 1).
     clamp_exturder_to_default(config.sparse_infill_filament,       num_extruders);
     clamp_exturder_to_default(config.wall_filament,    num_extruders);
+    clamp_exturder_to_default(config.outer_wall_filament, num_extruders);
     clamp_exturder_to_default(config.solid_infill_filament, num_extruders);
     if (config.sparse_infill_density.value < 0.00011f)
         // Switch of infill for very low infill rates, also avoid division by zero in infill generator for these very low rates.
@@ -3358,6 +3518,7 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 				object_extruders);
 			for (const std::pair<const t_layer_height_range, ModelConfig> &range_and_config : model_object.layer_config_ranges)
 				if (range_and_config.second.has("wall_filament") ||
+                    range_and_config.second.has("outer_wall_filament") ||
 					range_and_config.second.has("sparse_infill_filament") ||
 					range_and_config.second.has("solid_infill_filament"))
 					PrintRegion::collect_object_printing_extruders(
@@ -4318,119 +4479,215 @@ void PrintObject::combine_infill()
     for (size_t region_id = 0; region_id < this->num_printing_regions(); ++ region_id) {
         const PrintRegion &region = this->printing_region(region_id);
         //BBS
-        const bool enable_combine_infill = region.config().infill_combination.value;
-        if (enable_combine_infill == false || region.config().sparse_infill_density == 0.)
+        const bool mixed_layer_mode = region.config().mixed_nozzle_mode.value == MixedNozzleMode::MixedLayer;
+        const bool mixed_sparse_infill = mixed_layer_mode && region.config().mixed_nozzle_sparse_infill_combination.value;
+        const bool mixed_internal_solid_infill = mixed_layer_mode && region.config().mixed_nozzle_internal_solid_infill_combination.value;
+        if (mixed_layer_mode ? (!mixed_sparse_infill && !mixed_internal_solid_infill) : !region.config().infill_combination.value)
             continue;
 
-        // Support internal solid infill when sparse_infill_density is 100%
-        const bool          use_solid_infill = fabs(region.config().sparse_infill_density.value - 100.) < EPSILON;
-        const SurfaceType   surface_type     = use_solid_infill ? stInternalSolid : stInternal;
-        const InfillPattern infill_pattern   = use_solid_infill ? region.config().internal_solid_infill_pattern :
-                                                                  region.config().sparse_infill_pattern;
+        const std::vector<double> layer_heights = print_object_layer_heights(m_layers);
+        const PrintConfig &print_config = this->print()->config();
+        const auto mixed_max_combined_layer_height = [&](const int filament) {
+            const int    coarse_filament   = std::max(1, filament);
+            const double fine_layer_height = mixed_nozzle_reference_layer_height(layer_heights);
+            const double fine_nozzle       = mixed_nozzle_diameter_for_filament(print_config, mixed_nozzle_outer_wall_filament(region));
+            const double coarse_nozzle     = mixed_nozzle_diameter_for_filament(print_config, coarse_filament);
+            const double coarse_max_height = mixed_nozzle_max_layer_height_for_filament(print_config, coarse_filament);
+            int          layer_ratio       = 0;
 
-        // Limit the number of combined layers to the maximum height allowed by this regions' nozzle.
-        //FIXME limit the layer height to max_layer_height
-        double nozzle_diameter = this->print()->config().nozzle_diameter.get_at(region.config().wall_filament.value - 1);
-        nozzle_diameter = std::min(nozzle_diameter, this->print()->config().nozzle_diameter.get_at(region.config().sparse_infill_filament.value - 1));
-        nozzle_diameter = std::min(nozzle_diameter, this->print()->config().nozzle_diameter.get_at(region.config().solid_infill_filament.value - 1));
-        
-        //Orca: Limit combination of infill to up to infill_combination_max_layer_height
-        const double infill_combination_max_layer_height = region.config().infill_combination_max_layer_height.get_abs_value(nozzle_diameter);
-        nozzle_diameter = infill_combination_max_layer_height > 0 ? std::min(infill_combination_max_layer_height, nozzle_diameter) : nozzle_diameter;
-        
-        // define the combinations
-        std::vector<size_t> combine(m_layers.size(), 0);
-        {
-            double current_height = 0.;
-            size_t num_layers = 0;
-            for (size_t layer_idx = 0; layer_idx < m_layers.size(); ++ layer_idx) {
-                m_print->throw_if_canceled();
-                const Layer *layer = m_layers[layer_idx];
-                if (layer->id() == 0)
-                    // Skip first print layer (which may not be first layer in array because of raft).
-                    continue;
-                // Check whether the combination of this layer with the lower layers' buffer
-                // would exceed max layer height or max combined layer count.
-                // BBS: automatically calculate how many layers should be combined
-                if (current_height + layer->height >= nozzle_diameter + EPSILON) {
-                    // Append combination to lower layer.
-                    combine[layer_idx - 1] = num_layers;
-                    current_height = 0.;
-                    num_layers = 0;
-                }
-                current_height += layer->height;
-                ++ num_layers;
+            if (region.config().mixed_nozzle_auto_coarse_layer_height.value) {
+                const double target_height = mixed_nozzle_auto_coarse_layer_height(coarse_nozzle, coarse_max_height);
+                layer_ratio = mixed_nozzle_layer_height_ratio_from_target(fine_layer_height, target_height, coarse_nozzle, coarse_max_height);
+            } else if (region.config().mixed_nozzle_coarse_layer_height.value > 0.) {
+                layer_ratio = mixed_nozzle_layer_height_ratio_from_target(fine_layer_height,
+                                                                          region.config().mixed_nozzle_coarse_layer_height.value,
+                                                                          coarse_nozzle,
+                                                                          coarse_max_height);
+            } else {
+                layer_ratio = mixed_nozzle_effective_layer_height_ratio(region.config().mixed_nozzle_auto_layer_height_ratio.value,
+                                                                        region.config().mixed_nozzle_layer_height_ratio.value,
+                                                                        fine_nozzle,
+                                                                        coarse_nozzle);
             }
 
-            // Append lower layers (if any) to uppermost layer.
-            combine[m_layers.size() - 1] = num_layers;
-        }
+            return layer_ratio > 0 ?
+                       mixed_nozzle_combined_layer_height(fine_layer_height, coarse_nozzle, coarse_max_height, layer_ratio) :
+                       0.;
+        };
 
-        // loop through layers to which we have assigned layers to combine
-        for (size_t layer_idx = 0; layer_idx < m_layers.size(); ++ layer_idx) {
-            m_print->throw_if_canceled();
-            size_t num_layers = combine[layer_idx];
-			if (num_layers <= 1)
-                continue;
-            // Get all the LayerRegion objects to be combined.
-            std::vector<LayerRegion*> layerms;
-            layerms.reserve(num_layers);
-			for (size_t i = layer_idx + 1 - num_layers; i <= layer_idx; ++ i)
-                layerms.emplace_back(m_layers[i]->regions()[region_id]);
-            // We need to perform a multi-layer intersection, so let's split it in pairs.
-            // Initialize the intersection with the candidates of the lowest layer.
-            ExPolygons intersection = to_expolygons(layerms.front()->fill_surfaces.filter_by_type(surface_type));
-            // Start looping from the second layer and intersect the current intersection with it.
-            for (size_t i = 1; i < layerms.size(); ++ i)
-                intersection = intersection_ex(layerms[i]->fill_surfaces.filter_by_type(surface_type), intersection);
-            double area_threshold = layerms.front()->infill_area_threshold();
-            if (! intersection.empty() && area_threshold > 0.)
-                intersection.erase(std::remove_if(intersection.begin(), intersection.end(),
-                    [area_threshold](const ExPolygon &expoly) { return expoly.area() <= area_threshold; }),
-                    intersection.end());
-            if (intersection.empty())
-                continue;
+        const auto legacy_max_combined_layer_height = [&]() {
+            // Limit the number of combined layers to the maximum height allowed by this regions' nozzle.
+            const int outer_wall_filament = region.config().outer_wall_filament.value > 0 ?
+                                                region.config().outer_wall_filament.value :
+                                                region.config().wall_filament.value;
+            double nozzle_diameter = mixed_nozzle_diameter_for_filament(print_config, outer_wall_filament);
+            nozzle_diameter = std::min(nozzle_diameter, mixed_nozzle_diameter_for_filament(print_config, region.config().wall_filament.value));
+            nozzle_diameter = std::min(nozzle_diameter, mixed_nozzle_diameter_for_filament(print_config, region.config().sparse_infill_filament.value));
+            nozzle_diameter = std::min(nozzle_diameter, mixed_nozzle_diameter_for_filament(print_config, region.config().solid_infill_filament.value));
+
+            //Orca: Limit combination of infill to up to infill_combination_max_layer_height
+            const double infill_combination_max_layer_height = region.config().infill_combination_max_layer_height.get_abs_value(nozzle_diameter);
+            return infill_combination_max_layer_height > 0 ? std::min(infill_combination_max_layer_height, nozzle_diameter) : nozzle_diameter;
+        };
+
+        const auto combine_surface_type = [&](const SurfaceType surface_type, const InfillPattern infill_pattern, const double max_combined_layer_height) {
+            if (max_combined_layer_height <= 0.)
+                return;
+
+            // define the combinations
+            std::vector<size_t> combine = build_mixed_layer_height_spans(layer_heights, max_combined_layer_height, false);
+
+            // loop through layers to which we have assigned layers to combine
+            for (size_t layer_idx = 0; layer_idx < m_layers.size(); ++ layer_idx) {
+                m_print->throw_if_canceled();
+                size_t num_layers = combine[layer_idx];
+                if (num_layers <= 1)
+                    continue;
+                // Get all the LayerRegion objects to be combined.
+                std::vector<LayerRegion*> layerms;
+                layerms.reserve(num_layers);
+                for (size_t i = layer_idx + 1 - num_layers; i <= layer_idx; ++ i)
+                    layerms.emplace_back(m_layers[i]->regions()[region_id]);
+                // We need to perform a multi-layer intersection, so let's split it in pairs.
+                // Initialize the intersection with the candidates of the lowest layer.
+                ExPolygons intersection = to_expolygons(layerms.front()->fill_surfaces.filter_by_type(surface_type));
+                // Start looping from the second layer and intersect the current intersection with it.
+                for (size_t i = 1; i < layerms.size(); ++ i)
+                    intersection = intersection_ex(layerms[i]->fill_surfaces.filter_by_type(surface_type), intersection);
+                double area_threshold = layerms.front()->infill_area_threshold();
+                if (! intersection.empty() && area_threshold > 0.)
+                    intersection.erase(std::remove_if(intersection.begin(), intersection.end(),
+                        [area_threshold](const ExPolygon &expoly) { return expoly.area() <= area_threshold; }),
+                        intersection.end());
+                if (intersection.empty())
+                    continue;
 //            Slic3r::debugf "  combining %d %s regions from layers %d-%d\n",
 //                scalar(@$intersection),
 //                ($type == stInternal ? 'internal' : 'internal-solid'),
 //                $layer_idx-($every-1), $layer_idx;
-            // intersection now contains the regions that can be combined across the full amount of layers,
-            // so let's remove those areas from all layers.
-            Polygons intersection_with_clearance;
-            intersection_with_clearance.reserve(intersection.size());
-            float clearance_offset =
-                0.5f * layerms.back()->flow(frPerimeter).scaled_width() +
-             // Because fill areas for rectilinear and honeycomb are grown
-             // later to overlap perimeters, we need to counteract that too.
-                ((infill_pattern == ipRectilinear   ||
-                  infill_pattern == ipMonotonic     ||
-                  infill_pattern == ipGrid          ||
-                  infill_pattern == ipLateralLattice     ||
-                  infill_pattern == ipLine          ||
-                  infill_pattern == ipHoneycomb     ||
-                  infill_pattern == ipLateralHoneycomb) ? 1.5f : 0.5f) *
-                    layerms.back()->flow(frSolidInfill).scaled_width();
-            for (ExPolygon &expoly : intersection)
-                polygons_append(intersection_with_clearance, offset(expoly, clearance_offset));
-            for (LayerRegion *layerm : layerms) {
-                Polygons internal = to_polygons(std::move(layerm->fill_surfaces.filter_by_type(surface_type)));
-                layerm->fill_surfaces.remove_type(surface_type);
-                layerm->fill_surfaces.append(diff_ex(internal, intersection_with_clearance), surface_type);
-                if (layerm == layerms.back()) {
-                    // Apply surfaces back with adjusted depth to the uppermost layer.
-                    Surface templ(surface_type, ExPolygon());
-                    templ.thickness = 0.;
-                    for (LayerRegion *layerm2 : layerms)
-                        templ.thickness += layerm2->layer()->height;
-                    templ.thickness_layers = (unsigned short)layerms.size();
-                    layerm->fill_surfaces.append(intersection, templ);
-                } else {
-                    // Save void surfaces.
-                    layerm->fill_surfaces.append(
-                        intersection_ex(internal, intersection_with_clearance),
-                        stInternalVoid);
+                // intersection now contains the regions that can be combined across the full amount of layers,
+                // so let's remove those areas from all layers.
+                Polygons intersection_with_clearance;
+                intersection_with_clearance.reserve(intersection.size());
+                float clearance_offset =
+                    0.5f * layerms.back()->flow(frPerimeter).scaled_width() +
+                 // Because fill areas for rectilinear and honeycomb are grown
+                 // later to overlap perimeters, we need to counteract that too.
+                    ((infill_pattern == ipRectilinear   ||
+                      infill_pattern == ipMonotonic     ||
+                      infill_pattern == ipGrid          ||
+                      infill_pattern == ipLateralLattice     ||
+                      infill_pattern == ipLine          ||
+                      infill_pattern == ipHoneycomb     ||
+                      infill_pattern == ipLateralHoneycomb) ? 1.5f : 0.5f) *
+                        layerms.back()->flow(frSolidInfill).scaled_width();
+                for (ExPolygon &expoly : intersection)
+                    polygons_append(intersection_with_clearance, offset(expoly, clearance_offset));
+                for (LayerRegion *layerm : layerms) {
+                    Polygons internal = to_polygons(std::move(layerm->fill_surfaces.filter_by_type(surface_type)));
+                    layerm->fill_surfaces.remove_type(surface_type);
+                    layerm->fill_surfaces.append(diff_ex(internal, intersection_with_clearance), surface_type);
+                    if (layerm == layerms.back()) {
+                        // Apply surfaces back with adjusted depth to the uppermost layer.
+                        Surface templ(surface_type, ExPolygon());
+                        templ.thickness = 0.;
+                        for (LayerRegion *layerm2 : layerms)
+                            templ.thickness += layerm2->layer()->height;
+                        templ.thickness_layers = (unsigned short)layerms.size();
+                        layerm->fill_surfaces.append(intersection, templ);
+                    } else {
+                        // Save void surfaces.
+                        layerm->fill_surfaces.append(
+                            intersection_ex(internal, intersection_with_clearance),
+                            stInternalVoid);
+                    }
                 }
             }
+        };
+
+        if (mixed_layer_mode) {
+            if (mixed_sparse_infill && region.config().sparse_infill_density > 0. && fabs(region.config().sparse_infill_density.value - 100.) >= EPSILON)
+                combine_surface_type(stInternal, region.config().sparse_infill_pattern,
+                                     mixed_max_combined_layer_height(region.config().sparse_infill_filament.value));
+            if (mixed_internal_solid_infill)
+                combine_surface_type(stInternalSolid, region.config().internal_solid_infill_pattern,
+                                     mixed_max_combined_layer_height(region.config().solid_infill_filament.value));
+        } else {
+            if (region.config().sparse_infill_density == 0.)
+                continue;
+
+            // Support internal solid infill when sparse_infill_density is 100%
+            const bool          use_solid_infill = fabs(region.config().sparse_infill_density.value - 100.) < EPSILON;
+            const SurfaceType   surface_type     = use_solid_infill ? stInternalSolid : stInternal;
+            const InfillPattern infill_pattern   = use_solid_infill ? region.config().internal_solid_infill_pattern :
+                                                                      region.config().sparse_infill_pattern;
+            combine_surface_type(surface_type, infill_pattern, legacy_max_combined_layer_height());
+        }
+    }
+}
+
+void PrintObject::combine_internal_walls()
+{
+    if (m_layers.size() < 2)
+        return;
+
+    const std::vector<double> layer_heights = print_object_layer_heights(m_layers);
+
+    for (size_t region_id = 0; region_id < this->num_printing_regions(); ++region_id) {
+        const PrintRegion &region = this->printing_region(region_id);
+        const bool mixed_layer_mode = region.config().mixed_nozzle_mode.value == MixedNozzleMode::MixedLayer;
+        const bool enable_inner_wall_combination = mixed_layer_mode ?
+                                                       region.config().mixed_nozzle_inner_wall_combination.value :
+                                                       region.config().inner_wall_combination.value;
+        if (!enable_inner_wall_combination || region.config().wall_loops.value <= 1)
+            continue;
+
+        const PrintConfig &print_config = this->print()->config();
+        const int wall_filament = std::max(1, region.config().wall_filament.value);
+        double nozzle_diameter = mixed_nozzle_diameter_for_filament(print_config, wall_filament);
+        const double nozzle_max_layer_height = mixed_nozzle_max_layer_height_for_filament(print_config, wall_filament);
+        const double inner_wall_combination_max_layer_height =
+            region.config().inner_wall_combination_max_layer_height.get_abs_value(nozzle_diameter);
+        double max_combined_layer_height = 0.;
+        if (mixed_layer_mode) {
+            const double fine_layer_height = mixed_nozzle_reference_layer_height(layer_heights);
+            int layer_ratio = 0;
+            if (region.config().mixed_nozzle_auto_coarse_layer_height.value) {
+                const double target_height = mixed_nozzle_auto_coarse_layer_height(nozzle_diameter, nozzle_max_layer_height);
+                layer_ratio = mixed_nozzle_layer_height_ratio_from_target(fine_layer_height, target_height, nozzle_diameter, nozzle_max_layer_height);
+            } else if (region.config().mixed_nozzle_coarse_layer_height.value > 0.) {
+                layer_ratio = mixed_nozzle_layer_height_ratio_from_target(fine_layer_height,
+                                                                          region.config().mixed_nozzle_coarse_layer_height.value,
+                                                                          nozzle_diameter,
+                                                                          nozzle_max_layer_height);
+            } else {
+                layer_ratio = mixed_nozzle_effective_layer_height_ratio(region.config().mixed_nozzle_auto_layer_height_ratio.value,
+                                                                        region.config().mixed_nozzle_layer_height_ratio.value,
+                                                                        mixed_nozzle_diameter_for_filament(print_config, mixed_nozzle_outer_wall_filament(region)),
+                                                                        nozzle_diameter);
+            }
+            max_combined_layer_height = layer_ratio > 0 ?
+                                            mixed_nozzle_combined_layer_height(fine_layer_height, nozzle_diameter, nozzle_max_layer_height, layer_ratio) :
+                                            0.;
+        } else {
+            max_combined_layer_height = inner_wall_combination_max_layer_height > 0. ?
+                                            std::min(inner_wall_combination_max_layer_height, nozzle_diameter) :
+                                            nozzle_diameter;
+        }
+        if (max_combined_layer_height <= 0.)
+            continue;
+
+        const std::vector<size_t> combine = build_mixed_layer_height_spans(layer_heights, max_combined_layer_height, true);
+        for (size_t target_layer_idx = 0; target_layer_idx < combine.size(); ++target_layer_idx) {
+            const size_t num_layers = combine[target_layer_idx];
+            if (num_layers <= 1)
+                continue;
+
+            const size_t first_layer_idx = target_layer_idx + 1 - num_layers;
+            const double combined_height = mixed_layer_group_height(m_layers, target_layer_idx, num_layers);
+            for (size_t layer_idx = first_layer_idx; layer_idx < target_layer_idx; ++layer_idx)
+                remove_mixed_layer_internal_walls(m_layers[layer_idx]->regions()[region_id]->perimeters);
+            scale_mixed_layer_internal_walls(m_layers[target_layer_idx]->regions()[region_id]->perimeters, combined_height);
         }
     }
 }

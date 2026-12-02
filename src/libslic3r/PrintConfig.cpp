@@ -200,6 +200,12 @@ static t_config_enum_values s_keys_map_WallSequence {
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(WallSequence)
 
+static t_config_enum_values s_keys_map_MixedNozzleMode {
+    { "same_layer",  int(MixedNozzleMode::SameLayer) },
+    { "mixed_layer", int(MixedNozzleMode::MixedLayer) }
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(MixedNozzleMode)
+
 //Orca
 static t_config_enum_values s_keys_map_WallDirection{
     { "auto", int(WallDirection::Auto) },
@@ -3426,6 +3432,46 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
+    def = this->add("inner_wall_combination", coBool);
+    def->label = L("Inner wall combination");
+    def->category = L("Strength");
+    def->tooltip = L("Automatically combine inner walls of several fine layers and print them together at a larger layer height. "
+                     "Outer walls are still printed at the original fine layer height.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("mixed_nozzle_mode", coEnum);
+    def->label = L("Mixed nozzle mode");
+    def->category = L("Strength");
+    def->tooltip = L("Select how mixed nozzle slicing handles feature heights.\n\n"
+                     "Same layer keeps all features on the current layer height while allowing outer walls, inner walls, and infill to use different tool/line-width settings.\n\n"
+                     "Mixed layer keeps outer walls on the current fine layer height and combines inner walls and sparse infill over several fine layers for the coarse nozzle.");
+    def->enum_keys_map = &ConfigOptionEnum<MixedNozzleMode>::get_enum_values();
+    def->enum_values.push_back("same_layer");
+    def->enum_values.push_back("mixed_layer");
+    def->enum_labels.push_back(L("Same layer, different line widths"));
+    def->enum_labels.push_back(L("Mixed layer, different line widths"));
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<MixedNozzleMode>(MixedNozzleMode::SameLayer));
+
+    def = this->add("mixed_nozzle_auto_layer_height_ratio", coBool);
+    def->label = L("Auto mixed nozzle layer ratio");
+    def->category = L("Strength");
+    def->tooltip = L("Automatically derive the fine-layer count for mixed-layer printing from the selected outer-wall nozzle diameter and the coarse feature nozzle diameter. "
+                     "For example, 0.2 mm outer walls with 0.8 mm inner walls or infill use a 4-layer ratio. Disable this to use the manual ratio below.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(true));
+
+    def = this->add("mixed_nozzle_layer_height_ratio", coInt);
+    def->label = L("Manual mixed nozzle layer height ratio");
+    def->category = L("Strength");
+    def->tooltip = L("Manual fine-layer count to combine for inner walls and sparse infill when Mixed nozzle mode is set to Mixed layer and automatic ratio is disabled. "
+                     "For example, 2 turns two 0.10 mm outer-wall layers into one 0.20 mm inner-wall/infill layer. The result is still clamped by the selected coarse nozzle diameter.");
+    def->min = 2;
+    def->max = 8;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(2));
+
     def           = this->add("infill_shift_step", coFloat);
     def->label    = L("Infill shift step");
     def->category = L("Strength");
@@ -3545,6 +3591,16 @@ void PrintConfigDef::init_fff_params()
                      "The number of layers over which infill is combined is derived by dividing this value with the layer height and rounded down to the nearest decimal.\n\n"
                      "Use either absolute mm values (eg. 0.32mm for a 0.4mm nozzle) or % values (eg 80%). This value must not be larger "
                      "than the nozzle diameter.");
+    def->sidetext = L("mm or %");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloatOrPercent(100., true));
+
+    def = this->add("inner_wall_combination_max_layer_height", coFloatOrPercent);
+    def->label = L("Inner wall combination - Max layer height");
+    def->category = L("Strength");
+    def->tooltip = L("Maximum layer height for combined inner walls.\n\n"
+                     "For mixed nozzle printing, set this to the coarse nozzle layer height, for example 0.2 mm when outer walls use 0.1 mm layers.");
     def->sidetext = L("mm or %");
     def->min = 0;
     def->mode = comAdvanced;
@@ -4395,6 +4451,15 @@ void PrintConfigDef::init_fff_params()
     def->min = 1;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(1));
+
+    def = this->add("outer_wall_filament", coInt);
+    def->gui_type = ConfigOptionDef::GUIType::i_enum_open;
+    def->label = L("Outer wall");
+    def->category = L("Extruders");
+    def->tooltip = L("Filament to print outer walls. Set to Default to use the Walls filament.");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
 
     def = this->add("inner_wall_line_width", coFloatOrPercent);
     def->label = L("Inner wall");
@@ -7739,6 +7804,8 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
         opt_key = "sparse_infill_filament";
     }else if (opt_key == "solid_infill_extruder") {
         opt_key = "solid_infill_filament";
+    }else if (opt_key == "external_perimeter_extruder") {
+        opt_key = "outer_wall_filament";
     }else if (opt_key == "perimeter_extruder") {
         opt_key = "wall_filament";
     }else if(opt_key == "wipe_tower_extruder") {

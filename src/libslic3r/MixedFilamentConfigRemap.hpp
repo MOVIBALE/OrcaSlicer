@@ -12,6 +12,7 @@ namespace Slic3r {
 inline const std::vector<std::string> &mixed_filament_feature_keys()
 {
     static const std::vector<std::string> keys = {
+        "outer_wall_filament",
         "wall_filament",
         "sparse_infill_filament",
         "solid_infill_filament",

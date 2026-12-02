@@ -40,7 +40,8 @@ MqttClient::MqttClient(const std::string& server_address, const std::string& cli
         client_ = std::make_unique<mqtt::async_client>(server_address_, client_id_);
 
         // Configure connection options    
-        connOpts_.set_clean_session(false);
+        connOpts_.set_mqtt_version(MQTTVERSION_3_1_1);
+        connOpts_.set_clean_session(clean_session);
         connOpts_.set_keep_alive_interval(30);
         connOpts_.set_connect_timeout(10);
         // auto-reconnect enabled only after first successful connection

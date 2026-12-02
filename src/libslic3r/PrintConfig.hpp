@@ -103,6 +103,12 @@ enum class WallSequence {
     Count,
 };
 
+enum class MixedNozzleMode {
+    SameLayer,
+    MixedLayer,
+    Count,
+};
+
 // Orca
 enum class WallDirection
 {
@@ -558,6 +564,7 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(WipeTowerWallType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(PerimeterGeneratorType)
 // Snapmaker: flow-variant
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(FilamentVolumeType)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(MixedNozzleMode)
 
 #undef CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS
 
@@ -1105,6 +1112,11 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionBool, infill_combination))
     // Orca:
     ((ConfigOptionFloatOrPercent,                infill_combination_max_layer_height))
+    ((ConfigOptionBool, inner_wall_combination))
+    ((ConfigOptionFloatOrPercent,                inner_wall_combination_max_layer_height))
+    ((ConfigOptionEnum<MixedNozzleMode>, mixed_nozzle_mode))
+    ((ConfigOptionBool, mixed_nozzle_auto_layer_height_ratio))
+    ((ConfigOptionInt, mixed_nozzle_layer_height_ratio))
     ((ConfigOptionInt,                  fill_multiline))
     // Ironing options
     ((ConfigOptionEnum<IroningType>, ironing_type))
@@ -1118,6 +1130,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     // Detect bridging perimeters
     ((ConfigOptionBool, detect_overhang_wall))
     ((ConfigOptionInt, wall_filament))
+    ((ConfigOptionInt, outer_wall_filament))
     ((ConfigOptionFloatOrPercent, inner_wall_line_width))
     ((ConfigOptionFloats, inner_wall_speed))
     // Total number of perimeters.

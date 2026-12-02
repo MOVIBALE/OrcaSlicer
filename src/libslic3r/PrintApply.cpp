@@ -829,6 +829,7 @@ bool verify_update_print_object_regions(
             const PrintObjectRegions::VolumeRegion &parent_region   = layer_range.volume_regions[region.parent];
             PrintRegionConfig                       cfg             = parent_region.region->config();
             cfg.wall_filament.value    = region.extruder_id;
+            cfg.outer_wall_filament.value = region.extruder_id;
             cfg.solid_infill_filament.value = region.extruder_id;
             cfg.sparse_infill_filament.value       = region.extruder_id;
             if (cfg != region.region->config()) {
@@ -1074,17 +1075,20 @@ static PrintObjectRegions* generate_print_object_regions(
                     mm_paint_applies_to_parent_region(layer_range, parent_region_id)) {
                     PrintRegionConfig cfg = parent_region.region->config();
                     cfg.wall_filament.value    = painted_extruder_id;
+                    cfg.outer_wall_filament.value = painted_extruder_id;
                     cfg.solid_infill_filament.value = painted_extruder_id;
                     cfg.sparse_infill_filament.value       = painted_extruder_id;
                     // Keep PrintRegion config-interned. If a painted target resolves to the same
                     // config as its parent, alias it instead of creating a duplicate PrintRegion.
                     PrintRegion *painted_region = get_create_region(std::move(cfg));
                     if (painted_region->config().wall_filament.value != painted_extruder_id ||
+                        painted_region->config().outer_wall_filament.value != painted_extruder_id ||
                         painted_region->config().solid_infill_filament.value != painted_extruder_id ||
                         painted_region->config().sparse_infill_filament.value != painted_extruder_id) {
                         BOOST_LOG_TRIVIAL(warning) << "Painted region filament mismatch"
                                                    << " requested_extruder_id=" << painted_extruder_id
                                                    << " wall_filament=" << painted_region->config().wall_filament.value
+                                                   << " outer_wall_filament=" << painted_region->config().outer_wall_filament.value
                                                    << " solid_infill_filament=" << painted_region->config().solid_infill_filament.value
                                                    << " sparse_infill_filament=" << painted_region->config().sparse_infill_filament.value
                                                    << " parent_region_id=" << parent_region_id
@@ -1289,8 +1293,20 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     m_default_object_config.option("mixed_filament_surface_indentation", true);
     m_default_object_config.option("mixed_filament_region_collapse", true);
     m_default_object_config.option("mixed_filament_definitions", true);
+    auto used_filament_count = [this, &model, &new_full_config]() {
+        size_t count = this->extruders(true).size();
+        const CustomGCode::Info custom_gcode = model.get_curr_plate_custom_gcodes();
+        if (custom_gcode.mode == CustomGCode::MultiAsSingle) {
+            const auto* diameters = new_full_config.option<ConfigOptionFloats>("filament_diameter");
+            const size_t num_filaments = diameters == nullptr ? 0 : diameters->values.size();
+            if (!CustomGCode::custom_tool_changes(custom_gcode, num_filaments).empty())
+                count = std::max<size_t>(count, 2);
+        }
+        return int(count);
+    };
+
     // BBS
-    int used_filaments = this->extruders(true).size();
+    int used_filaments = used_filament_count();
 
     //new_full_config.normalize_fdm(used_filaments);
     new_full_config.normalize_fdm_1();
@@ -1790,7 +1806,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     }
 
     //BBS: check the config again
-    int new_used_filaments = this->extruders(true).size();
+    int new_used_filaments = used_filament_count();
     t_config_option_keys new_changed_keys = new_full_config.normalize_fdm_2(objects().size(), new_used_filaments);
     if (new_changed_keys.size() > 0) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(", got new_changed_keys, size=%1%")%new_changed_keys.size();

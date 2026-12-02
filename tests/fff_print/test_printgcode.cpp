@@ -1659,7 +1659,7 @@ TEST_CASE("Real U1 Off Traditional and multi-tool use additive ESP32 semantics",
     auto make_config = [](size_t filament_count = 1) {
         DynamicPrintConfig config = resolved_preset_config(
             "Snapmaker", "Snapmaker U1 (0.4 nozzle)",
-            "0.20 Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1", filament_count);
+            "0.20mm Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle", filament_count);
         REQUIRE(config.opt_bool("supports_esp32_timelapse"));
         REQUIRE(config.opt_bool("single_extruder_multi_material") == false);
         REQUIRE(config.opt_bool("purge_in_prime_tower") == false);
@@ -1708,7 +1708,7 @@ TEST_CASE("Real U1 feature filament assignments reach G-code",
 {
     DynamicPrintConfig config = resolved_preset_config(
         "Snapmaker", "Snapmaker U1 (0.4 nozzle)",
-            "0.20 Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1", 4);
+            "0.20mm Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle", 4);
     config.set_deserialize_strict({
         { "timelapse_type", "2" },
         { "enable_prime_tower", false },
@@ -1749,7 +1749,7 @@ TEST_CASE("Real U1 mixed nozzle mode combines inner features every two fine laye
 {
     DynamicPrintConfig config = resolved_preset_config(
         "Snapmaker", "Snapmaker U1 (0.4 nozzle)",
-        "0.20 Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1", 4);
+        "0.20mm Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle", 4);
     config.set_deserialize_strict({
         { "timelapse_type", "2" },
         { "enable_prime_tower", false },

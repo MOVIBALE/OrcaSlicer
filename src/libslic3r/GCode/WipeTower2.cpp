@@ -1442,6 +1442,7 @@ WipeTower2::WipeTower2(const PrintConfig&                     config,
                        size_t                                 initial_tool)
     : m_semm(config.single_extruder_multi_material.value)
     , m_enable_filament_ramming(config.enable_filament_ramming.value)
+    , m_enable_smooth_timelapse_tower(print_config_uses_smooth_timelapse_tower(config))
     , m_wipe_tower_pos(config.wipe_tower_x.get_at(plate_idx), config.wipe_tower_y.get_at(plate_idx))
     , m_wipe_tower_width(float(config.prime_tower_width))
     , m_wipe_tower_rotation_angle(float(config.wipe_tower_rotation_angle))
@@ -4165,6 +4166,14 @@ void WipeTower2::generate_wipe_tower_blocks(bool add_solid_flag)
                 int new_filament_category = get_filament_category(tool_change.new_tool);
                 add_depth_to_block(tool_change.new_tool, new_filament_category, tool_change.required_depth - tool_change.ramming_depth);
             }
+        }
+        if (m_enable_smooth_timelapse_tower) {
+            const auto& blocks = m_all_layers_depth[m_cur_layer_id];
+            const float depth = std::accumulate(blocks.begin(), blocks.end(), 0.f,
+                [](float sum, const BlockDepthInfo& block) { return sum + block.depth; });
+            const float minimum = WipeTower::minimum_depth_for_height(m_plan.back().z);
+            if (depth < minimum)
+                add_depth_to_block(m_current_tool, get_filament_category(m_current_tool), minimum - depth);
         }
         ++m_cur_layer_id;
     }

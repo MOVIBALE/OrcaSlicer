@@ -2199,10 +2199,7 @@ Vec3d PartPlate::estimate_wipe_tower_size(const DynamicPrintConfig & config, con
     }
     wipe_tower_size(2) = max_height;
 
-    //const DynamicPrintConfig &dconfig = wxGetApp().preset_bundle->prints.get_edited_preset().config;
-    auto timelapse_type    = config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
-    bool need_wipe_tower = timelapse_type ? (timelapse_type->value == TimelapseType::tlSmooth) : false;
-
+    const bool need_wipe_tower = dynamic_print_config_uses_smooth_timelapse_tower(config);
     double extra_spacing = 1.0;
     if (config.option("wipe_tower_extra_spacing") != nullptr) {
         extra_spacing = config.option("wipe_tower_extra_spacing")->getFloat() / 100.;
@@ -2241,6 +2238,8 @@ Vec3d PartPlate::estimate_wipe_tower_size(const DynamicPrintConfig & config, con
         wipe_tower_size(0) = width;
         wipe_tower_size(1) = depth;
     }
+    if (need_wipe_tower)
+        wipe_tower_size(1) = std::max(wipe_tower_size(1), double(WipeTower::minimum_depth_for_height(max_height)));
     return wipe_tower_size;
 }
 
@@ -2946,7 +2945,9 @@ void PartPlate::set_vase_mode_related_object_config(int obj_id) {
 	new_conf.set_key_value("enable_support", new ConfigOptionBool(false));
 	new_conf.set_key_value("enforce_support_layers", new ConfigOptionInt(0));
 	new_conf.set_key_value("detect_thin_wall", new ConfigOptionBool(false));
-	new_conf.set_key_value("timelapse_type", new ConfigOptionEnum<TimelapseType>(tlTraditional));
+	new_conf.set_key_value("timelapse_type", new ConfigOptionEnum<TimelapseType>(
+		global_config->opt_enum<TimelapseType>("timelapse_type")));
+	normalize_timelapse_for_spiral_vase(new_conf);
 	new_conf.set_key_value("overhang_reverse", new ConfigOptionBool(false));
 	new_conf.set_key_value("wall_direction", new ConfigOptionEnum<WallDirection>(WallDirection::Auto));
 	auto applying_keys = global_config->diff(new_conf);
@@ -4959,7 +4960,8 @@ int PartPlateList::notify_instance_update(int obj_id, int instance_id, bool is_n
 			config.has("enforce_support_layers") && config.opt_int("enforce_support_layers") == 0 &&
 			config.has("ensure_vertical_shell_thickness") && config.opt_bool("ensure_vertical_shell_thickness") &&
 			config.has("detect_thin_wall") && !config.opt_bool("detect_thin_wall") &&
-			config.has("timelapse_type") && config.opt_enum<TimelapseType>("timelapse_type") == TimelapseType::tlTraditional)
+			config.has("timelapse_type") &&
+			timelapse_type_compatible_with_spiral_vase(config.opt_enum<TimelapseType>("timelapse_type")))
 			return true;
 		else
 			return false;

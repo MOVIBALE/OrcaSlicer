@@ -7910,7 +7910,7 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
     // Normalize old printer presets before validating the canonical option value.
     if (opt_key == "supports_cyberbrick_timelapse")
         opt_key = "supports_esp32_timelapse";
-    else if (boost::starts_with(opt_key, "cyberbrick_timelapse_"))
+    else if (opt_key.rfind("cyberbrick_timelapse_", 0) == 0)
         opt_key.replace(0, sizeof("cyberbrick") - 1, "esp32");
 
     //BBS: handle legacy options

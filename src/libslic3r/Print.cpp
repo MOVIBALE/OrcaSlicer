@@ -1762,7 +1762,7 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
         auto ret = check_multi_filament_valid(*this);
         if (!ret.string.empty())
         {
-            ret.type = STRING_EXCEPT_FILAMENTS_DIFFERENT_TEMP;
+            ret.type = STRING_EXCEPT_FILAMENTS_MIXING_TEMP;
             return ret;
         }
     }

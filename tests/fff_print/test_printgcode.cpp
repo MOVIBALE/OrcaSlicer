@@ -85,7 +85,7 @@ static DynamicPrintConfig resolved_preset_config(
     DynamicPrintConfig config = bundle.full_config();
     config.set_deserialize_strict({
         { "layer_height", 0.2 },
-        { "first_layer_height", 0.2 }
+        { "initial_layer_print_height", 0.2 }
     });
     return config;
 }
@@ -858,10 +858,8 @@ static DynamicPrintConfig esp32_timelapse_config(
     DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
     config.set_deserialize_strict({
         { "layer_height", 0.2 },
-        { "first_layer_height", 0.2 },
-        { "first_layer_extrusion_width", 0 },
-        { "start_gcode", "" },
-        { "end_gcode", "" },
+        { "initial_layer_print_height", 0.2 },
+        { "initial_layer_line_width", 0 },
         { "machine_start_gcode", "" },
         { "machine_end_gcode", "" },
         { "gcode_flavor", gcode_flavor },

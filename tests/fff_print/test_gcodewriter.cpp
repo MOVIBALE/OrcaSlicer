@@ -11,7 +11,8 @@ using namespace Slic3r;
 TEST_CASE("forced timelapse lift restores the requested path Z", "[GCodeWriter][Timelapse][ESP32]")
 {
     GCodeWriter writer;
-    writer.config.travel_speed.value = 120.0;
+    writer.apply_print_config(static_cast<const PrintConfig &>(FullPrintConfig::defaults()));
+    writer.config.travel_speed.values = {120.0};
     writer.config.travel_speed_z.value = 12.0;
     writer.set_extruders({ 0 });
     writer.set_extruder(0);

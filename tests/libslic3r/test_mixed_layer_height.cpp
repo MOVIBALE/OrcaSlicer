@@ -1,4 +1,5 @@
-#include <catch2/catch.hpp>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/MixedLayerHeight.hpp"
 
@@ -37,26 +38,26 @@ TEST_CASE("mixed layer spans can keep the first layer on the fine height", "[Mix
 
 TEST_CASE("mixed nozzle ratio target derives coarse layer height from current fine layer", "[MixedLayerHeight]")
 {
-    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.40, 2) == Approx(0.20));
-    CHECK(mixed_nozzle_combined_layer_height(0.12, 0.60, 2) == Approx(0.24));
+    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.40, 2) == Catch::Approx(0.20));
+    CHECK(mixed_nozzle_combined_layer_height(0.12, 0.60, 2) == Catch::Approx(0.24));
 }
 
 TEST_CASE("mixed nozzle ratio target is clamped to the selected coarse nozzle", "[MixedLayerHeight]")
 {
-    CHECK(mixed_nozzle_combined_layer_height(0.30, 0.40, 2) == Approx(0.40));
-    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.40, 1) == Approx(0.20));
+    CHECK(mixed_nozzle_combined_layer_height(0.30, 0.40, 2) == Catch::Approx(0.40));
+    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.40, 1) == Catch::Approx(0.20));
 }
 
 TEST_CASE("mixed nozzle auto coarse layer height uses half coarse nozzle", "[MixedLayerHeight]")
 {
-    CHECK(mixed_nozzle_auto_coarse_layer_height(0.40, 0.) == Approx(0.20));
-    CHECK(mixed_nozzle_auto_coarse_layer_height(0.80, 0.) == Approx(0.40));
+    CHECK(mixed_nozzle_auto_coarse_layer_height(0.40, 0.) == Catch::Approx(0.20));
+    CHECK(mixed_nozzle_auto_coarse_layer_height(0.80, 0.) == Catch::Approx(0.40));
 }
 
 TEST_CASE("mixed nozzle auto coarse layer height honors max layer height", "[MixedLayerHeight]")
 {
-    CHECK(mixed_nozzle_auto_coarse_layer_height(0.80, 0.32) == Approx(0.32));
-    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.80, 0.32, 4) == Approx(0.32));
+    CHECK(mixed_nozzle_auto_coarse_layer_height(0.80, 0.32) == Catch::Approx(0.32));
+    CHECK(mixed_nozzle_combined_layer_height(0.10, 0.80, 0.32, 4) == Catch::Approx(0.32));
 }
 
 TEST_CASE("mixed nozzle target layer height derives a valid fine-layer ratio", "[MixedLayerHeight]")

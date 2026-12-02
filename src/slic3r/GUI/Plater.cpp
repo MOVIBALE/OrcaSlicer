@@ -1614,9 +1614,7 @@ struct Sidebar::priv
 
     // nozzle notebook  and related controls
     CustomNotebook*                  m_nozzle_notebook{nullptr};
-    std::vector<ComboBox*>       m_nozzle_diameter_lists;
     std::vector<ComboBox*>       m_nozzle_flow_lists;
-    std::vector<ScalableButton*> m_nozzle_edit_btns;
 
     ObjectList          *m_object_list{ nullptr };
     ObjectSettings      *object_settings{ nullptr };
@@ -9674,8 +9672,6 @@ void Sidebar::apply_nozzle_sync_result(bool got_machine_info, std::string machin
             return false;
         }
         preset->is_visible = true;
-        for (size_t i = 0; i < p->m_nozzle_diameter_lists.size(); ++i)
-            p->m_nozzle_diameter_lists[i]->SetValue(diameter + "mm");
         wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(preset->name);
         wxGetApp().plater()->sidebar().update_all_preset_comboboxes(true);
         return true;
@@ -9994,8 +9990,6 @@ void Sidebar::update_nozzle_settings(bool switch_machine)
 
     // Clear existing pages and controls
     p->m_nozzle_notebook->DeleteAllPages();
-    p->m_nozzle_diameter_lists.clear();
-    p->m_nozzle_edit_btns.clear();
     p->m_nozzle_flow_lists.clear();
 
     // Recreate pages for new nozzle count

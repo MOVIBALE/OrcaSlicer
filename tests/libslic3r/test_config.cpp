@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/PrintConfig.hpp"
@@ -704,8 +705,8 @@ TEST_CASE("Snapmaker U1 profiles enable additive ESP32 timelapse and retain nati
 TEST_CASE("Generic Klipper printer presets retain ESP32 Timelapse Box fields", "[Config][Preset][Timelapse][ESP32]")
 {
     DynamicPrintConfig full = DynamicPrintConfig::full_print_config();
-    CHECK(full.opt_float("esp32_timelapse_park_x") == Approx(-99999.0));
-    CHECK(full.opt_float("esp32_timelapse_park_y") == Approx(-99999.0));
+    CHECK(full.opt_float("esp32_timelapse_park_x") == Catch::Approx(-99999.0));
+    CHECK(full.opt_float("esp32_timelapse_park_y") == Catch::Approx(-99999.0));
     DynamicPrintConfig printer_defaults;
     printer_defaults.apply_only(full, Preset::printer_options(), true);
 
@@ -755,9 +756,9 @@ TEST_CASE("Generic Klipper printer presets retain ESP32 Timelapse Box fields", "
     CHECK(loaded.config.opt_enum<GCodeFlavor>("gcode_flavor") == gcfKlipper);
     CHECK(loaded.config.opt_bool("supports_esp32_timelapse"));
     CHECK(loaded.config.opt_string("esp32_timelapse_gcode") == "SYNTHETIC_ESP_TIMELAPSE_SHOT");
-    CHECK(loaded.config.opt_float("esp32_timelapse_park_x") == Approx(17.5));
-    CHECK(loaded.config.opt_float("esp32_timelapse_park_y") == Approx(231.25));
-    CHECK(loaded.config.opt_float("esp32_timelapse_travel_speed") == Approx(12345.0));
+    CHECK(loaded.config.opt_float("esp32_timelapse_park_x") == Catch::Approx(17.5));
+    CHECK(loaded.config.opt_float("esp32_timelapse_park_y") == Catch::Approx(231.25));
+    CHECK(loaded.config.opt_float("esp32_timelapse_travel_speed") == Catch::Approx(12345.0));
     CHECK(loaded.config.opt_int("esp32_timelapse_dwell_ms") == 2345);
 
     boost::filesystem::remove(path);

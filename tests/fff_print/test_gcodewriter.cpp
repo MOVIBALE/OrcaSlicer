@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
@@ -25,7 +26,7 @@ TEST_CASE("forced timelapse lift restores the requested path Z", "[GCodeWriter][
 
     const std::string restore = writer.unlift();
     CHECK(restore.find("Z.15") != std::string::npos);
-    CHECK(writer.get_position().z() == Approx(0.15));
+    CHECK(writer.get_position().z() == Catch::Approx(0.15));
 }
 
 SCENARIO("lift() is not ignored after unlift() at normal values of Z", "[GCodeWriter]") {

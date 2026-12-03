@@ -291,6 +291,29 @@ TEST_CASE("GatewayDevice query_machine_info falls back to identity fields", "[ga
     REQUIRE(flows == std::vector<std::string>{"high_flow", "standard", "high_flow", "standard"});
 }
 
+TEST_CASE("Gateway snapshot retains unloaded heads and their nozzle settings for filament sync", "[gateway][device][MachineFilamentSync]")
+{
+    ServiceFixture fixture;
+    REQUIRE(fixture.service->is_connected());
+    nlohmann::json snapshot = valid_device_snapshot;
+    auto& objects = snapshot["data"]["objects"];
+    objects = machine_objects();
+    objects["print_task_config"]["filament_exist"] = {0, 1};
+    fixture.http->device_response = snapshot.dump();
+
+    std::string model, name;
+    std::vector<std::string> nozzles, flows;
+    std::vector<ConnectMachineInfo> slots;
+    REQUIRE(GatewayDevice::query_machine_info(fixture.service, model, nozzles, flows, name, &slots));
+    REQUIRE(slots.size() == 2);
+    CHECK(slots[0].physical_index == 0);
+    CHECK(slots[0].filament_info == "NONE");
+    CHECK(slots[1].physical_index == 1);
+    CHECK(slots[1].filament_type == "PETG");
+    CHECK(slots[1].nozzle_info == "0.6");
+    CHECK(slots[1].nozzle_volume_type == "high_flow");
+}
+
 TEST_CASE("GatewayDevice query_machine_info falls back to the product device name", "[gateway][device]")
 {
     ServiceFixture fixture;

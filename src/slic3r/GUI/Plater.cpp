@@ -105,7 +105,6 @@
 #include "libslic3r/PresetFlowVariant.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/FilamentHotBedNozzleRules.hpp"
-#include "libslic3r/MachineFilamentSync.hpp"
 
 // For stl export
 #include "libslic3r/CSGMesh/ModelToCSGMesh.hpp"
@@ -790,13 +789,10 @@ void build_design_filament_list(PresetBundle* preset_bundle, std::vector<Filamen
     }
 }
 
-void build_machine_filament_list(PresetBundle* preset_bundle, std::vector<FilamentData>& out_list)
+void build_machine_filament_list(const std::vector<ConnectMachineInfo>& slots, std::vector<FilamentData>& out_list)
 {
-    if (!preset_bundle)
-        return;
-
     int maxIndex = -1;
-    for (const auto& info : preset_bundle->m_connect_machine_info_list)
+    for (const auto& info : slots)
         maxIndex = std::max(maxIndex, info.index);
     if (maxIndex < 0)
         return;
@@ -808,7 +804,7 @@ void build_machine_filament_list(PresetBundle* preset_bundle, std::vector<Filame
         out_list[i].m_type = "NONE";
     }
 
-    for (const auto& info : preset_bundle->m_connect_machine_info_list) {
+    for (const auto& info : slots) {
         if (info.index < 0 || static_cast<size_t>(info.index) >= out_list.size())
             continue;
 
@@ -1032,169 +1028,6 @@ static bool apply_printer_nozzle_diameters(const std::vector<double>& diameters)
     return true;
 }
 
-static std::vector<std::pair<std::string, std::vector<std::string>>> machine_filament_sync_targets()
-{
-    return {
-        {"print_task_config",
-         {"filament_vendor", "filament_type", "filament_sub_type", "filament_color", "filament_color_rgba", "filament_exist"}},
-        {"extruder", {"nozzle_diameter"}},
-        {"extruder1", {"nozzle_diameter"}},
-        {"extruder2", {"nozzle_diameter"}},
-        {"extruder3", {"nozzle_diameter"}},
-    };
-}
-
-static bool machine_sync_host_has_port(std::string host)
-{
-    boost::algorithm::trim(host);
-    const size_t scheme = host.find("://");
-    if (scheme != std::string::npos)
-        host = host.substr(scheme + 3);
-
-    const size_t slash = host.find('/');
-    if (slash != std::string::npos)
-        host = host.substr(0, slash);
-
-    return host.find(':') != std::string::npos;
-}
-
-static std::string machine_sync_device_host(const DeviceInfo& device)
-{
-    std::string host = device.ip;
-    boost::algorithm::trim(host);
-    if (host.empty())
-        return {};
-
-    const int port = device.port > 0 ? device.port : 7125;
-    if (!machine_sync_host_has_port(host))
-        host += ":" + std::to_string(port);
-
-    return host;
-}
-
-static bool query_machine_filament_sync_slots_from_host(PrintHost* host, std::vector<MachineFilamentSyncSlot>& slots)
-{
-    if (!host)
-        return false;
-
-    json response;
-    if (!host->get_machine_info(machine_filament_sync_targets(), response))
-        return false;
-
-    if (response.is_null() || response.contains("error"))
-        return false;
-
-    slots = build_machine_filament_sync_slots(response);
-    return !slots.empty();
-}
-
-static bool query_machine_filament_sync_slots_from_device(const DeviceInfo& device, std::vector<MachineFilamentSyncSlot>& slots)
-{
-    if (!wxGetApp().preset_bundle)
-        return false;
-
-    const std::string host_address = machine_sync_device_host(device);
-    if (host_address.empty())
-        return false;
-
-    DynamicPrintConfig config = wxGetApp().preset_bundle->printers.get_edited_preset().config;
-    config.set("print_host", host_address);
-    if (auto* host_type = config.option<ConfigOptionEnum<PrintHostType>>("host_type"))
-        host_type->value = htMoonRaker;
-
-    std::unique_ptr<PrintHost> host(PrintHost::get_print_host(&config, false));
-    return query_machine_filament_sync_slots_from_host(host.get(), slots);
-}
-
-static bool query_machine_filament_sync_slots(std::vector<MachineFilamentSyncSlot>& slots)
-{
-    std::shared_ptr<PrintHost> host = nullptr;
-    wxGetApp().get_connect_host(host);
-    if (query_machine_filament_sync_slots_from_host(host.get(), slots))
-        return true;
-
-    if (wxGetApp().app_config) {
-        const auto devices = wxGetApp().app_config->get_devices();
-        for (const DeviceInfo& device : devices)
-            if (device.connected && boost::icontains(device.model_name + " " + device.preset_name + " " + device.dev_name, "U1") &&
-                query_machine_filament_sync_slots_from_device(device, slots))
-                return true;
-
-        for (const DeviceInfo& device : devices)
-            if (device.connected && query_machine_filament_sync_slots_from_device(device, slots))
-                return true;
-    }
-
-    if (!host)
-        return false;
-
-    auto promise = std::make_shared<std::promise<json>>();
-    auto future  = promise->get_future();
-    host->async_get_machine_info(machine_filament_sync_targets(), [promise](const json& response) {
-        try {
-            promise->set_value(response);
-        } catch (...) {}
-    });
-
-    if (future.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
-        return false;
-
-    json response = future.get();
-    if (response.is_null() || response.contains("error"))
-        return false;
-
-    slots = build_machine_filament_sync_slots(response);
-    return !slots.empty();
-}
-
-static DynamicPrintConfig build_machine_slot_filament_config(const MachineFilamentSyncSlot& slot)
-{
-    DynamicPrintConfig config;
-    const std::string slot_name = std::to_string(slot.slot_index + 1);
-    const std::string synthetic_id = "machine_head_" + slot_name + "_" + slot.display_name;
-
-    config.set_key_value("filament_id", new ConfigOptionStrings{ synthetic_id });
-    config.set_key_value("tag_uid", new ConfigOptionStrings{ "" });
-    config.set_key_value("filament_type", new ConfigOptionStrings{ slot.filament_type });
-    config.set_key_value("filament_name", new ConfigOptionStrings{ slot.display_name });
-    config.set_key_value("nozzle_diameter", new ConfigOptionStrings{ slot.nozzle_diameter });
-    config.set_key_value("tray_name", new ConfigOptionStrings{ slot_name });
-    config.set_key_value("filament_colour", new ConfigOptionStrings{ slot.color });
-    config.set_key_value("filament_exist", new ConfigOptionBools{ slot.exists });
-    config.set_key_value("filament_multi_colors", new ConfigOptionStrings{});
-    return config;
-}
-
-static bool load_machine_filament_sync_list()
-{
-    std::vector<MachineFilamentSyncSlot> slots;
-    if (!query_machine_filament_sync_slots(slots))
-        return false;
-
-    auto* bundle = wxGetApp().preset_bundle;
-    if (!bundle)
-        return false;
-
-    bundle->filament_ams_list.clear();
-    bundle->machine_filaments.clear();
-    bundle->m_connect_machine_info_list.clear();
-
-    for (const MachineFilamentSyncSlot& slot : slots) {
-        bundle->filament_ams_list.emplace(int(slot.slot_index), build_machine_slot_filament_config(slot));
-        bundle->machine_filaments[int(slot.slot_index)] = {slot.display_name, slot.color};
-
-        ConnectMachineInfo machine_info;
-        machine_info.index         = int(slot.slot_index);
-        machine_info.physical_index = int(slot.physical_index);
-        machine_info.filament_info = slot.exists ? slot.display_name : "NONE";
-        machine_info.filament_type = slot.exists ? slot.filament_type : "NONE";
-        machine_info.color_info    = slot.color;
-        machine_info.nozzle_info   = slot.nozzle_diameter;
-        bundle->m_connect_machine_info_list.push_back(machine_info);
-    }
-
-    return !bundle->filament_ams_list.empty();
-}
 // CustomNotebook.h
 #pragma once
 
@@ -9727,19 +9560,21 @@ void Sidebar::show_sync_filament_dialog()
         std::string              device_name;
         std::vector<std::string> nozzle_diameters;
         std::vector<std::string> nozzle_volume_types;
-        const bool got_machine_info = Gateway::GatewayDevice::query_machine_info(gateway, machine_type, nozzle_diameters, nozzle_volume_types, device_name);
+        std::vector<ConnectMachineInfo> slots;
+        const bool got_machine_info = Gateway::GatewayDevice::query_machine_info(gateway, machine_type, nozzle_diameters, nozzle_volume_types, device_name, &slots);
 
-        wxTheApp->CallAfter([sync_state, button, got_machine_info, machine_type = std::move(machine_type)]() {
+        wxTheApp->CallAfter([sync_state, button, got_machine_info, machine_type = std::move(machine_type), slots = std::move(slots)]() {
             if (!sync_state->alive.load(std::memory_order_acquire))
                 return;
             if (button != nullptr)
                 button->Enable();
-            sync_state->sidebar->continue_sync_filament_dialog(got_machine_info, machine_type);
+            sync_state->sidebar->continue_sync_filament_dialog(got_machine_info, machine_type, slots);
         });
     }).detach();
 }
 
-void Sidebar::continue_sync_filament_dialog(bool got_machine_info, const std::string& machine_type)
+void Sidebar::continue_sync_filament_dialog(bool got_machine_info, const std::string& machine_type,
+                                      const std::vector<ConnectMachineInfo>& snapshot_slots)
 {
     if (!got_machine_info) {
         SyncRichConfirmDialog dlg(this,
@@ -9779,14 +9614,9 @@ void Sidebar::continue_sync_filament_dialog(bool got_machine_info, const std::st
     if (!preset_bundle)
         return;
 
-    // The device page normally fills this list. Query the connected U1 directly
-    // only when that cache is unavailable, keeping the official sync UI as the
-    // single owner of matching and override behavior.
-    if (preset_bundle->m_connect_machine_info_list.empty())
-        load_machine_filament_sync_list();
-
     std::vector<FilamentData> machineFilamentList;
-    build_machine_filament_list(preset_bundle, machineFilamentList);
+    const auto& cached_slots = preset_bundle->m_connect_machine_info_list;
+    build_machine_filament_list(cached_slots.empty() ? snapshot_slots : cached_slots, machineFilamentList);
     auto nonEmptyFilaments = [](const std::vector<FilamentData>& filamentDatas) {
         for (const auto& filament : filamentDatas) {
             if (!is_none_filament(filament))

@@ -60,7 +60,8 @@ bool GatewayDevice::query_machine_info(const std::shared_ptr<GatewayService>& ga
                                        std::string&                           out_model,
                                        std::vector<std::string>&              out_nozzle_diameters,
                                        std::vector<std::string>&              out_nozzle_volume_types,
-                                       std::string&                           device_name)
+                                       std::string&                           device_name,
+                                       std::vector<ConnectMachineInfo>*       slots)
 {
     if (gateway == nullptr)
         return false;
@@ -118,6 +119,9 @@ bool GatewayDevice::query_machine_info(const std::shared_ptr<GatewayService>& ga
         BOOST_LOG_TRIVIAL(warning) << "GatewayDevice::query_machine_info: GET /api/cache/all returned no machine_type";
         return false;
     }
+
+    if (slots && data)
+        parse_machine_slots(*data, *slots);
 
     out_model               = std::move(model);
     out_nozzle_diameters    = std::move(nozzles);

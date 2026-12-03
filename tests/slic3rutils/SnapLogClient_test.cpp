@@ -1952,8 +1952,7 @@ struct BatchFlusherFixture
         : spool(boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("snaplog-bt-%%%%.dir")), guard(spool)
     {
         SnapLogDeps deps;
-        int64_t     ts  = 1700000000000;
-        deps.now_ms     = [&ts]() { return ts++; };
+        deps.now_ms     = [ts = int64_t{1700000000000}]() mutable { return ts++; };
         deps.consent_ok = []() { return true; };
         deps.user_token = []() { return std::string("tok"); };
         deps.user_id    = []() { return std::string("uid-1"); };
@@ -2229,8 +2228,7 @@ struct BatchUploadFixture
         : spool(boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("snaplog-bt-up-%%%%.dir")), guard(spool)
     {
         SnapLogDeps deps;
-        int64_t     ts  = 1700000000000;
-        deps.now_ms     = [&ts]() { return ts++; };
+        deps.now_ms     = [ts = int64_t{1700000000000}]() mutable { return ts++; };
         deps.consent_ok = []() { return true; };
         deps.user_token = [this]() { return this->live_token; };
         deps.user_id    = []() { return std::string("uid-1"); };

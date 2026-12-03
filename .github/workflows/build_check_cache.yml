@@ -3,6 +3,9 @@ name: Check Cache
 on:
   workflow_call:
     inputs:
+      publish-nightly:
+        type: boolean
+        default: false
       os:
         required: true
         type: string
@@ -50,6 +53,7 @@ jobs:
     needs: [check_cache]
     uses: ./.github/workflows/build_deps.yml
     with:
+      publish-nightly: ${{ inputs.publish-nightly }}
       cache-key: ${{ needs.check_cache.outputs.cache-key }}
       cache-path: ${{ needs.check_cache.outputs.cache-path }}
       valid-cache: ${{ needs.check_cache.outputs.valid-cache == 'true' }}

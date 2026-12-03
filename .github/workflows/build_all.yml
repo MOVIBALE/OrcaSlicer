@@ -12,6 +12,10 @@ on:
         description: 'Only build dependencies (bypasses caching)'
         type: boolean
         default: false
+      publish-nightly:
+        description: 'Publish artifacts to the official nightly release'
+        type: boolean
+        default: false
       force-build:
         description: 'Force full rebuild (bypass dependency cache)'
         type: boolean
@@ -34,6 +38,7 @@ jobs:
       os: ${{ matrix.os }}
       arch: ${{ matrix.arch }}
       build-deps-only: ${{ inputs.build-deps-only || false }}
+      publish-nightly: ${{ github.event_name == 'workflow_dispatch' && inputs.publish-nightly }}
     secrets: inherit
   flatpak:
     name: "Flatpak"

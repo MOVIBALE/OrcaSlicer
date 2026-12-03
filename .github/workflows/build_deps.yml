@@ -1,6 +1,9 @@
 on:
   workflow_call:
     inputs:
+      publish-nightly:
+        type: boolean
+        default: false
       cache-key:
         required: true
         type: string
@@ -168,6 +171,7 @@ jobs:
     if: ${{ !cancelled() && (inputs.valid-cache == true && needs.build_deps.result == 'skipped') || (inputs.valid-cache != true && success()) }}
     uses: ./.github/workflows/build_orca.yml
     with:
+      publish-nightly: ${{ inputs.publish-nightly }}
       cache-key: ${{ inputs.cache-key }}
       cache-path: ${{ inputs.cache-path }}
       os: ${{ inputs.os }}

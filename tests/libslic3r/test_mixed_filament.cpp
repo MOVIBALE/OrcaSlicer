@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <boost/filesystem.hpp>
 #include <cstdint>
 #include <locale>
 #include <numeric>
@@ -6647,47 +6648,27 @@ TEST_CASE("SML layer count stays consistent between gcode header and layer tags"
     Print print;
     print.set_status_silent();
     print.apply(model, config);
-    config = print.full_print_config();
-    try {
-        print.process();
-    } catch (const std::exception &e) {
-        printf("[layer-count-diag] process exception=%s\n", e.what());
-        fflush(stdout);
-    }
+    REQUIRE_NOTHROW(print.process());
     REQUIRE(print.objects().size() == 1);
-    const PrintObject *print_object = print.objects().front();
-    if (! print_object->is_step_done(posSlice)) {
-        SKIP("slicing did not finish in this environment (known local aborts)");
-    }
+    REQUIRE(print.objects().front()->is_step_done(posSlice));
 
-    // The painted virtual extruder needs valid per-filament arrays for gcode export.
-    print.set_status_silent();
-    std::string gcode_path = "sml_layer_count_diag.gcode";
-    std::remove(gcode_path.c_str());
-    try {
-        print.export_gcode(gcode_path, nullptr);
-    } catch (const std::exception &e) {
-        printf("[layer-count-diag] export exception=%s\n", e.what());
-        fflush(stdout);
-    }
-    std::ifstream in(gcode_path, std::ios::binary);
-    if (! in.good()) {
-        std::remove(gcode_path.c_str());
-        SKIP("gcode export did not finish in this environment");
-    }
-    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::remove(gcode_path.c_str());
+    const auto path = boost::filesystem::unique_path("sml-layer-count-%%%%-%%%%.gcode");
+    REQUIRE_NOTHROW(print.export_gcode(path.string(), nullptr));
+    std::ifstream input(path.string());
+    REQUIRE(input.good());
 
+    const std::string header = "; total layer number: ";
     size_t layer_changes = 0;
-    for (size_t pos = 0; (pos = content.find(";LAYER_CHANGE", pos)) != std::string::npos; pos += 13)
-        ++layer_changes;
     size_t total_layer_header = 0;
-    const size_t tag_pos = content.find("total_layer_count = ");
-    if (tag_pos != std::string::npos)
-        total_layer_header = size_t(atoi(content.c_str() + tag_pos + 21));
-
-    printf("[layer-count-diag] header=%zu layer_change_tags=%zu\n", total_layer_header, layer_changes);
-    fflush(stdout);
+    for (std::string line; std::getline(input, line);) {
+        if (line == ";LAYER_CHANGE" || line == "; CHANGE_LAYER")
+            ++layer_changes;
+        else if (line.compare(0, header.size(), header) == 0)
+            total_layer_header = std::stoul(line.substr(header.size()));
+    }
+    input.close();
+    boost::filesystem::remove(path);
+    REQUIRE(layer_changes > 0);
     CHECK(total_layer_header == layer_changes);
 }
 

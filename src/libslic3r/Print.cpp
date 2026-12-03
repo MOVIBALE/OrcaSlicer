@@ -2960,9 +2960,9 @@ std::string Print::export_gcode(const std::string& path_template, GCodeProcessor
     gcode.set_gcode_offset(origin(0), origin(1));
     gcode.do_export(this, path.c_str(), result, thumbnail_cb);
 
-    //BBS
-    result->conflict_result = m_conflict_result;
-    return path.c_str();
+    if (result != nullptr)
+        result->conflict_result = m_conflict_result;
+    return path;
 }
 
 void Print::_make_skirt()

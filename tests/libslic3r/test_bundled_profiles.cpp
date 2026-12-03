@@ -8,6 +8,9 @@
 #include <boost/nowide/cstdlib.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace Slic3r;
 using nlohmann::json;
@@ -175,3 +178,75 @@ TEST_CASE("A failed bundled vendor upgrade retains the old cache for retry", "[B
     sync_bundled_profiles(resources, system, config, true);
     REQUIRE(get_version_from_json((system / "Snapmaker.json").string()) == Semver("02.03.09.02"));
 }
+
+TEST_CASE("Current bundled vendor startup skips disk writes and repairs an incomplete same-version library", "[BundledProfiles]")
+{
+    UpgradeFixture fixture(false);
+    const auto resources = fixture.root / "profiles";
+    const auto system = fixture.root / "system";
+    const std::string vendor = PresetBundle::ORCA_FILAMENT_LIBRARY;
+    const auto leaf = fs::path(vendor) / "filament" / "PLA.json";
+    const auto index = system / (vendor + ".json");
+    fs::create_directories((resources / leaf).parent_path());
+    fs::create_directories(system);
+    write_json(resources / index.filename(), {{"version","02.03.01.10"},{"filament_list",json::array()}});
+    write_json(resources / leaf, {{"name","PLA"}});
+    AppConfig config;
+    sync_bundled_profiles(resources, system, config, true);
+    const auto stamp = fs::last_write_time(index) - 3600;
+    fs::last_write_time(index, stamp);
+    fs::last_write_time(system / leaf, stamp);
+    fs::remove(system / (vendor + ".lock"));
+#ifdef _WIN32
+    HANDLE reader = CreateFileW(index.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    REQUIRE(reader != INVALID_HANDLE_VALUE);
+    ScopeGuard close([&] { CloseHandle(reader); });
+#endif
+    sync_bundled_profiles(resources, system, config, false);
+    REQUIRE(fs::last_write_time(index) == stamp);
+    REQUIRE(fs::last_write_time(system / leaf) == stamp);
+    REQUIRE_FALSE(fs::exists(system / (vendor + ".lock")));
+    REQUIRE_FALSE(fs::exists(system / (vendor + ".json.new")));
+    write_json(system / leaf, {{"name","BAD"}});
+    sync_bundled_profiles(resources, system, config, true);
+    REQUIRE(read_json(system / leaf) == read_json(resources / leaf));
+    fs::remove(system / leaf);
+    sync_bundled_profiles(resources, system, config, true);
+    REQUIRE(fs::is_regular_file(system / leaf));
+    REQUIRE(fs::last_write_time(index) == stamp);
+}
+
+#ifdef _WIN32
+TEST_CASE("Windows bundled vendor upgrade respects manifest sharing and rolls back on denial", "[BundledProfiles]")
+{
+    UpgradeFixture fixture(false);
+    const auto resources = fixture.root / "profiles";
+    const auto system = fixture.root / "system";
+    const std::string vendor = PresetBundle::ORCA_FILAMENT_LIBRARY;
+    const auto leaf = fs::path(vendor) / "filament" / "PLA.json";
+    const auto index = system / (vendor + ".json");
+    fs::create_directories((resources / leaf).parent_path());
+    fs::create_directories((system / leaf).parent_path());
+    write_json(resources / index.filename(), {{"version","02.03.01.10"}});
+    write_json(resources / leaf, {{"name","new"}});
+    const json old_manifest = {{"version","02.03.01.09"},{"description","Old longer manifest"}};
+    for (DWORD share : {DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), DWORD(FILE_SHARE_READ), DWORD(0)}) {
+        CAPTURE(share);
+        write_json(index, old_manifest);
+        write_json(system / leaf, {{"name","old"}});
+        {
+            HANDLE reader = CreateFileW(index.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, 0, nullptr);
+            REQUIRE(reader != INVALID_HANDLE_VALUE);
+            ScopeGuard close([&] { CloseHandle(reader); });
+            REQUIRE(install_bundled_profile(resources, system, vendor) == bool(share & FILE_SHARE_WRITE));
+            REQUIRE(read_json(system / leaf).at("name") == ((share & FILE_SHARE_WRITE) ? "new" : "old"));
+            for (auto suffix : {".new", ".old", ".json.new"})
+                REQUIRE_FALSE(fs::exists(system / (vendor + suffix)));
+        }
+        REQUIRE(read_json(index) == ((share & FILE_SHARE_WRITE) ? read_json(resources / index.filename()) : old_manifest));
+        REQUIRE(install_bundled_profile(resources, system, vendor));
+        REQUIRE(read_json(index) == read_json(resources / index.filename()));
+        REQUIRE(read_json(system / leaf) == read_json(resources / leaf));
+    }
+}
+#endif

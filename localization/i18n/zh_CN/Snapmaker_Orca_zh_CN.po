@@ -16110,10 +16110,10 @@ msgid "Inner"
 msgstr "内墙"
 
 msgid "Solid"
-msgstr ""
+msgstr "实心"
 
 msgid "Same layer"
-msgstr ""
+msgstr "同层"
 
 msgid ""
 "No mixed filaments yet. Use Add Gradient, Add Pattern, or Add Color to "
@@ -16598,14 +16598,14 @@ msgstr ""
 "所选粗喷嘴直径限制。"
 
 msgid "Inner wall combination - Max layer height"
-msgstr ""
+msgstr "内墙合并最大层高"
 
 msgid ""
 "Maximum layer height for combined inner walls.\n"
 "\n"
 "For mixed nozzle printing, set this to the coarse nozzle layer height, for "
 "example 0.2 mm when outer walls use 0.1 mm layers."
-msgstr ""
+msgstr "合并内墙时允许的最大层高。\n\n使用混合喷嘴打印时，请设为粗喷嘴的层高。例如，外墙层高为 0.1 mm 时，可将此值设为 0.2 mm。"
 
 msgid "Supports ESP32 Timelapse Box"
 msgstr "支持 ESP32 延时摄影盒子"
@@ -16661,7 +16661,7 @@ msgstr ""
 
 msgid ""
 "Filament to print outer walls. Set to Default to use the Walls filament."
-msgstr ""
+msgstr "打印外墙使用的耗材。选择“默认”可使用“墙”指定的耗材。"
 
 msgid "Dithering cadence height A"
 msgstr ""

@@ -7,6 +7,7 @@
  */
 
 #include "SentryWrapper.hpp"
+#include <cstdlib>
 
 #ifdef SLIC3R_SENTRY
 #include "sentry.h"
@@ -84,10 +85,14 @@ static sentry_value_t on_crash_callback(const sentry_ucontext_t* uctx, sentry_va
 
 void initSentryEx()
 {
+    // An explicitly empty DSN disables telemetry and its crash database for this process.
+    const char* dsn_override = std::getenv("SENTRY_DSN");
+    if (dsn_override && *dsn_override == '\0')
+        return;
     sentry_options_t* options = sentry_options_new();
     std::string       dsn = std::string("https://282935326eecb9758e7f84a2ad3ae0ab@o4508125599563776.ingest.us.sentry.io/4510425163956224");
     {
-        sentry_options_set_dsn(options, dsn.c_str());
+        sentry_options_set_dsn(options, dsn_override ? dsn_override : dsn.c_str());
         std::string handlerDir  = "";
         std::string dataBaseDir = "";
 

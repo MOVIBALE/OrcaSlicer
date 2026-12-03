@@ -100,15 +100,24 @@ if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(Git)
+set(GIT_COMMIT_HASH "unknown")
 if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
-    # Check current Git commit hash
-    execute_process(
-        COMMAND ${GIT_EXECUTABLE} log -1 --format=%h
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-        OUTPUT_VARIABLE GIT_COMMIT_HASH
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-    )
-    add_definitions("-DGIT_COMMIT_HASH=\"${GIT_COMMIT_HASH}\"")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --verify HEAD
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE GIT_COMMIT_HASH
+        OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _git_status)
+    if(NOT _git_status EQUAL 0)
+        message(FATAL_ERROR "Cannot determine the source revision")
+    endif()
+    execute_process(COMMAND "${GIT_EXECUTABLE}" symbolic-ref -q HEAD
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE _branch_ref OUTPUT_STRIP_TRAILING_WHITESPACE)
+    foreach(_ref HEAD ${_branch_ref} packed-refs)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --git-path "${_ref}"
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE _git_path OUTPUT_STRIP_TRAILING_WHITESPACE)
+        get_filename_component(_git_path "${_git_path}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+        if(EXISTS "${_git_path}")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_git_path}")
+        endif()
+    endforeach()
 endif()
 
 if(DEFINED ENV{SLIC3R_STATIC})

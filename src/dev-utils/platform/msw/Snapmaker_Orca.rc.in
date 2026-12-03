@@ -1,13 +1,15 @@
 1 VERSIONINFO
 FILEVERSION @SLIC3R_RC_VERSION@
 PRODUCTVERSION @SLIC3R_RC_VERSION@
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x08L // VS_FF_PRIVATEBUILD
 {
  BLOCK "StringFileInfo"
  {
   BLOCK "040904E4"
   {
    VALUE "CompanyName", "Snapmaker"
-   VALUE "FileDescription", "@SLIC3R_APP_NAME@"
+   VALUE "FileDescription", "@SLIC3R_APP_NAME@ (Min U1)"
    VALUE "FileVersion", "@SLIC3R_BUILD_ID@"
    VALUE "ProductName", "@SLIC3R_APP_NAME@"
    VALUE "PrivateBuild", "Min U1 @GIT_COMMIT_HASH@"

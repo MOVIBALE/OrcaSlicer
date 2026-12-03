@@ -1290,7 +1290,18 @@ void SnapLogClient::shutdown()
     if (!in)
         return;
     const bool deferred_consent_purge = purge_completion_active(m_purge_completion) && m_purge_spool_dir == in->spool_dir_resolved;
-    in->stop_receiving.store(true);
+    bool batch_request_active = in->batch_requests_in_progress.load(std::memory_order_acquire) > 0;
+    // Cancelling an in-progress upload must not cause the flusher to issue a
+    // fresh create request before the synchronous do_request call unwinds.
+    if (batch_request_active)
+        in->stop_uploads.store(true, std::memory_order_release);
+    cancel_current(in, SnapLogPolicy::Buffered);
+
+    {
+        std::lock_guard<std::mutex> lock(in->queue_mu);
+        in->drain_and_flush.store(true);
+        in->stop_receiving.store(true);
+    }
     cancel_current(in, SnapLogPolicy::Realtime); // abort in-flight so worker's done() trips
 
     if (in->rt_worker.joinable()) {
@@ -1337,19 +1348,7 @@ void SnapLogClient::shutdown()
         }
     }
 
-    bool batch_request_active = in->batch_requests_in_progress.load(std::memory_order_acquire) > 0;
-    // Cancelling an in-progress upload must not cause the flusher to issue a
-    // fresh create request before the synchronous do_request call unwinds.
-    if (batch_request_active)
-        in->stop_uploads.store(true, std::memory_order_release);
-    cancel_current(in, SnapLogPolicy::Buffered);
-
     if (in->bt_worker.joinable()) {
-        // Set drain_and_flush so bt_worker drains the remaining bt_queue to
-        // active.log, rotates to sealed, uploads, then exits.
-        in->drain_and_flush.store(true);
-        cancel_current(in, SnapLogPolicy::Buffered); // abort any in-flight PUT
-
         // Bounded join on bt_worker: same promise/future + detach + pin pattern
         // as rt_worker. Reuses batch_join_deadline_sec.
         auto                       bt_join_promise = std::make_shared<std::promise<void>>();
@@ -1438,6 +1437,8 @@ void SnapLogClient::log(SnapLogLevel lvl, std::string msg, SnapLogExt ext, SnapL
     //    - Realtime: rt_queue with Error-protect admission policy.
     //    - Buffered: bt_queue with FIFO-drop-incoming (no Error privilege).
     std::lock_guard<std::mutex> lk(in->queue_mu);
+    if (in->stop_receiving.load(std::memory_order_relaxed))
+        return;
 
     if (policy == SnapLogPolicy::Buffered) {
         // Batch channel: FIFO-drop-incoming when full. Batch is a disk channel
@@ -2476,7 +2477,7 @@ void SnapLogClient::bt_worker_loop(std::shared_ptr<Internals> in, uint64_t gener
                 return;
         }
         //    stop_receiving && !drain_and_flush && queue empty -> exit.
-        if (in->stop_receiving.load(std::memory_order_relaxed) && !in->drain_and_flush.load(std::memory_order_relaxed)) {
+        if (in->stop_receiving.load(std::memory_order_acquire) && !in->drain_and_flush.load(std::memory_order_relaxed)) {
             std::size_t qsize;
             {
                 std::lock_guard<std::mutex> qk(in->queue_mu);
@@ -2498,11 +2499,17 @@ void SnapLogClient::bt_worker_loop(std::shared_ptr<Internals> in, uint64_t gener
                 no_inflight = (in->bt_handle == nullptr);
             }
             if (qsize == 0 && no_inflight) {
-                auto sealed = list_sealed(in->spool_dir_resolved);
-                if (sealed.empty() || in->auth_known_dead.load(std::memory_order_relaxed) ||
-                    in->stop_uploads.load(std::memory_order_relaxed)) {
+                if (in->auth_known_dead.load(std::memory_order_relaxed) || in->stop_uploads.load(std::memory_order_relaxed))
                     return;
+                if (in->events_in_active > 0) {
+                    std::string err;
+                    if (!rotate_active(in->spool_dir_resolved, in->active_path, in->current_batch_id, err))
+                        return; // Keep active.log for recovery on the next start.
+                    in->events_in_active = 0;
+                    in->current_batch_id = generate_batch_id();
                 }
+                if (list_sealed(in->spool_dir_resolved).empty())
+                    return;
             }
         }
 

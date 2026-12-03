@@ -2896,6 +2896,19 @@ TEST_CASE("batch lifecycle: shutdown drain flushes bt_queue to sealed and upload
 {
     BatchLifecycleFixture f;
 
+    // Keep the partial batch below every normal rotation threshold.
+    f.cfg.active_max_bytes = f.cfg.batch_max_bytes;
+    f.cfg.batch_flush_sec = 0;
+    std::vector<std::string> uploaded;
+    const auto respond = f.deps.do_request;
+    f.deps.do_request = [&](const auto& method, const auto& url, auto headers, const auto* file, const auto* body) {
+        if (method == "PUT" && file) {
+            std::ifstream input(file->string());
+            for (std::string line; std::getline(input, line);)
+                uploaded.push_back(std::move(line));
+        }
+        return respond(method, url, std::move(headers), file, body);
+    };
     f.init();
 
     // Enqueue some batch events.
@@ -2904,17 +2917,19 @@ TEST_CASE("batch lifecycle: shutdown drain flushes bt_queue to sealed and upload
                                       SnapLogExt{{"eventName", "drain_test"}, {"opId", "op" + std::to_string(i)}}, SnapLogPolicy::Buffered,
                                       __FUNCTION__, __LINE__);
     }
-    REQUIRE(SnapLogClient::instance().batch_queue_size_for_test() == 3);
+    CHECK(f.create_count.load() == 0);
 
     // shutdown() should set drain_and_flush, drain the queue to active.log,
     // rotate to sealed, upload via create/PUT/completed, then join bt_worker.
     f.shutdown();
 
-    // After shutdown: bt_queue empty (drained), all sealed uploaded + deleted.
     REQUIRE(list_sealed(f.spool).empty());
-    // At least one create+completed happened (the drained events).
-    REQUIRE(f.create_count.load() >= 1);
-    REQUIRE(f.completed_count.load() >= 1);
+    REQUIRE_FALSE(boost::filesystem::exists(f.spool / "active.log"));
+    REQUIRE(f.create_count.load() == 1);
+    REQUIRE(f.completed_count.load() == 1);
+    REQUIRE(uploaded.size() == 3);
+    for (size_t i = 0; i < uploaded.size(); ++i)
+        REQUIRE(uploaded[i].find("drain-event-" + std::to_string(i)) != std::string::npos);
 }
 
 TEST_CASE("batch lifecycle: consent OFF purges spool + no create after", "[snaplog][batch]")

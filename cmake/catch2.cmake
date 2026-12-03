@@ -56,7 +56,15 @@ endif()
 
 include(${catch2_SOURCE_DIR}/extras/Catch.cmake)
 
-if(WIN32 AND TARGET Catch2WithMain)
+if(MSVC)
+    # Catch2 prints UTF-8 test names. CMake versions before 3.31 default to the
+    # Windows console code page for discovery, and a narrow main loses the names on input.
+    file(READ "${catch2_SOURCE_DIR}/extras/CatchAddTests.cmake" _catch_discovery)
+    string(REPLACE "OUTPUT_VARIABLE" "ENCODING UTF-8\n    OUTPUT_VARIABLE" _catch_discovery "${_catch_discovery}")
+    set(_CATCH_DISCOVER_TESTS_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/CatchAddTestsUtf8.cmake")
+    file(GENERATE OUTPUT "${_CATCH_DISCOVER_TESTS_SCRIPT}" CONTENT "${_catch_discovery}")
+    target_link_options(Catch2WithMain INTERFACE /ENTRY:wmainCRTStartup)
+elseif(WIN32 AND TARGET Catch2WithMain)
     target_compile_definitions(Catch2WithMain PRIVATE DO_NOT_USE_WMAIN)
 endif()
 

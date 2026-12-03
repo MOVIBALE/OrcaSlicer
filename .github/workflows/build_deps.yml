@@ -168,7 +168,7 @@ jobs:
   build_orca:
     name: Build Snapmaker_Orca
     needs: [build_deps]
-    if: ${{ !cancelled() && (inputs.valid-cache == true && needs.build_deps.result == 'skipped') || (inputs.valid-cache != true && success()) }}
+    if: ${{ !inputs.build-deps-only && !cancelled() && ((inputs.valid-cache == true && needs.build_deps.result == 'skipped') || (inputs.valid-cache != true && success())) }}
     uses: ./.github/workflows/build_orca.yml
     with:
       publish-nightly: ${{ inputs.publish-nightly }}

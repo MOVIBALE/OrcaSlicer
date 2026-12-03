@@ -11,6 +11,9 @@
 #include <cmath>
 #include <set>
 #include <boost/algorithm/string/case_conv.hpp>
+#include <boost/algorithm/string/join.hpp>
+#include <boost/algorithm/string/split.hpp>
+#include <boost/algorithm/string/trim.hpp>
 #include <boost/format.hpp>
 #include <boost/lexical_cast.hpp>
 #include <boost/log/trivial.hpp>
@@ -417,7 +420,7 @@ static const t_config_enum_values s_keys_map_OverhangThresholdParticipatingCooli
     { "25%",  Overhang_threshold_participating_cooling_2_4  },
     { "50%",  Overhang_threshold_participating_cooling_3_4  },
     { "75%",  Overhang_threshold_participating_cooling_4_4  },
-    { "95%",  Overhang_threshold_participating_cooling_bridge }
+    { "100%", Overhang_threshold_participating_cooling_bridge }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(OverhangThresholdParticipatingCooling)
 
@@ -7913,6 +7916,15 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
     else if (opt_key.rfind("cyberbrick_timelapse_", 0) == 0)
         opt_key.replace(0, sizeof("cyberbrick") - 1, "esp32");
 
+    if (opt_key == "overhang_threshold_participating_cooling" && value.find("95%") != std::string::npos) {
+        std::vector<std::string> thresholds;
+        boost::split(thresholds, value, boost::is_any_of(","));
+        for (std::string& threshold : thresholds)
+            if (boost::trim_copy(threshold) == "95%")
+                threshold = "100%";
+        value = boost::join(thresholds, ",");
+    }
+
     //BBS: handle legacy options
     if (opt_key == "enable_wipe_tower") {
         opt_key = "enable_prime_tower";
@@ -8146,8 +8158,17 @@ DynamicPrintConfig DynamicPrintConfig::full_print_config()
 	return DynamicPrintConfig((const PrintRegionConfig&)FullPrintConfig::defaults());
 }
 
-DynamicPrintConfig::DynamicPrintConfig(const StaticPrintConfig& rhs) : DynamicConfig(rhs, rhs.keys_ref())
+DynamicPrintConfig::DynamicPrintConfig(const StaticPrintConfig& rhs)
 {
+    for (const std::string& key : rhs.keys_ref()) {
+        const ConfigOption* source = rhs.option(key);
+        if (source->type() == coEnums) {
+            // Static vector enums store integer values. Dynamic options also need the definition's serialization map.
+            this->option(key, true)->set(source);
+        } else {
+            this->set_key_value(key, source->clone());
+        }
+    }
 }
 
 DynamicPrintConfig* DynamicPrintConfig::new_from_defaults_keys(const std::vector<std::string> &keys)

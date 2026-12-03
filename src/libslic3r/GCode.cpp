@@ -4305,6 +4305,26 @@ DynamicConfig GCode::build_placeholder_process_config(unsigned int current_extru
     return process_config_override;
 }
 
+// Saved U1 presets can predate the conditional camera hooks in the vendor bundle.
+static void remove_u1_camera_commands(std::string &gcode)
+{
+    for (size_t pos = 0; pos < gcode.size();) {
+        const size_t newline = gcode.find('\n', pos);
+        const size_t end = newline == std::string::npos ? gcode.size() : newline + 1;
+        std::string_view line(gcode.data() + pos, end - pos);
+        const size_t start = line.find_first_not_of(" \t");
+        if (start != std::string_view::npos) {
+            line.remove_prefix(start);
+            const auto command = line.substr(0, line.find_first_of(" \t;\r\n"));
+            if (command == "TIMELAPSE_START" || command == "TIMELAPSE_TAKE_FRAME" || command == "TIMELAPSE_STOP") {
+                gcode.erase(pos, end - pos);
+                continue;
+            }
+        }
+        pos = end;
+    }
+}
+
 std::string GCode::placeholder_parser_process(const std::string&   name,
                                               const std::string&   templ,
                                               unsigned int         current_extruder_id,
@@ -4374,6 +4394,9 @@ std::string GCode::placeholder_parser_process(const std::string&   name,
             }
         }
 
+        if (m_config.timelapse_type.value == tlOff && m_config.printer_model.value == "Snapmaker U1" &&
+            (name == "machine_start_gcode" || name == "before_layer_change_gcode" || name == "machine_end_gcode"))
+            remove_u1_camera_commands(output);
         return output;
     } catch (std::runtime_error& err) {
         // Collect the names of failed template substitutions for error reporting.

@@ -1656,18 +1656,37 @@ TEST_CASE("Real U1 Off Traditional and multi-tool use additive ESP32 semantics",
 {
     auto make_config = [](size_t filament_count = 1) {
         DynamicPrintConfig config = resolved_preset_config(
-            "Snapmaker", "Snapmaker U1 (0.4 nozzle)",
-            "0.20mm Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle", filament_count);
+            "Snapmaker", "Snapmaker U1 ESP32 (0.4 nozzle)",
+            "0.20mm Standard @Snapmaker U1 ESP32 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle", filament_count);
         REQUIRE(config.opt_bool("supports_esp32_timelapse"));
         REQUIRE(config.opt_bool("single_extruder_multi_material") == false);
         REQUIRE(config.opt_bool("purge_in_prime_tower") == false);
         return config;
     };
 
+    auto native = resolved_preset_config("Snapmaker", "Snapmaker U1 (0.4 nozzle)",
+        "0.20mm Standard @Snapmaker U1 (0.4 nozzle)", "Snapmaker PLA Basic @U1 0.4 nozzle");
+    REQUIRE_FALSE(native.opt_bool("supports_esp32_timelapse"));
+    const auto native_gcode = slice_centered_cube_for_timelapse(native, false, true);
+    CHECK(count_occurrences(native_gcode, "\nTIMELAPSE_START\n") == 1);
+    CHECK(count_occurrences(native_gcode, "\nTIMELAPSE_TAKE_FRAME\n") == 135);
+    CHECK(count_occurrences(native_gcode, "\nTIMELAPSE_STOP\n") == 1);
+    CHECK(count_occurrences(native_gcode, "\nESP_TIMELAPSE_SHOT\n") == 0);
+
+    // Saved native profiles may still contain the unconditional hooks.
+    native.set_deserialize_strict({{"timelapse_type", "2"}, {"machine_start_gcode", "TIMELAPSE_START"},
+                                   {"before_layer_change_gcode", "TIMELAPSE_TAKE_FRAME"}, {"machine_end_gcode", "TIMELAPSE_STOP"}});
+    const auto saved_off = slice_centered_cube_for_timelapse(native, false, true);
+    for (const char *command : {"TIMELAPSE_START", "TIMELAPSE_TAKE_FRAME", "TIMELAPSE_STOP", "ESP_TIMELAPSE_SHOT"})
+        CHECK(count_occurrences(saved_off, std::string("\n") + command + "\n") == 0);
+
     DynamicPrintConfig off = make_config();
+    REQUIRE(off.opt_enum<TimelapseType>("timelapse_type") == tlOff);
     off.set_deserialize_strict({ { "timelapse_type", "2" }, { "enable_prime_tower", false } });
     const std::string off_gcode = slice_centered_cube_for_timelapse(off, false, true);
     REQUIRE(gcode_layer_count(off_gcode) == 135);
+    CHECK(count_occurrences(off_gcode, "\nTIMELAPSE_START\n") == 0);
+    CHECK(count_occurrences(off_gcode, "\nTIMELAPSE_STOP\n") == 0);
     REQUIRE(off_gcode.find("\nTIMELAPSE_TAKE_FRAME\n") == std::string::npos);
     REQUIRE(off_gcode.find("\nESP_TIMELAPSE_SHOT\n") == std::string::npos);
     REQUIRE(off_gcode.find("\nESP32_TIMELAPSE_SHOT\n") == std::string::npos);
@@ -1683,6 +1702,8 @@ TEST_CASE("Real U1 Off Traditional and multi-tool use additive ESP32 semantics",
     REQUIRE(traditional_gcode.find("\nESP32_TIMELAPSE_SHOT\n") == std::string::npos);
     REQUIRE(traditional_gcode.find("; WIPE_TOWER_START") == std::string::npos);
     REQUIRE(traditional_gcode.find("; enable_prime_tower = 1") == std::string::npos);
+    CHECK(count_occurrences(traditional_gcode, "\nTIMELAPSE_START\n") == 1);
+    CHECK(count_occurrences(traditional_gcode, "\nTIMELAPSE_STOP\n") == 1);
     require_traditional_timelapse_timing_contract(traditional_gcode, 2000);
 
     DynamicPrintConfig multi_tool = make_config(4);

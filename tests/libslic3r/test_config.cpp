@@ -679,34 +679,28 @@ TEST_CASE("Configured ESP32 Timelapse Box is an additive capability", "[Config][
     CHECK_FALSE(dynamic_print_config_supports_esp32_timelapse(printer));
 }
 
-TEST_CASE("Snapmaker U1 profiles enable additive ESP32 timelapse and retain native hooks", "[Config][Profile][Timelapse][ESP32]")
+TEST_CASE("Snapmaker U1 ships native and opt-in ESP32 machines for every nozzle", "[Config][Profile][Timelapse][ESP32]")
 {
-    const boost::filesystem::path source_root = boost::filesystem::path(TEST_DATA_DIR).parent_path().parent_path();
-    const boost::filesystem::path machine_dir = source_root / "resources" / "profiles" / "Snapmaker" / "machine";
-
-    {
-        std::ifstream stream((machine_dir / "fdm_U1.json").string());
-        REQUIRE(stream.good());
-        nlohmann::json profile;
-        stream >> profile;
-        REQUIRE(profile.contains("supports_esp32_timelapse"));
-        CHECK(profile.at("supports_esp32_timelapse").get<std::string>() == "1");
-        REQUIRE(profile.contains("esp32_timelapse_gcode"));
-        CHECK(profile.at("esp32_timelapse_gcode").get<std::string>() == "ESP_TIMELAPSE_SHOT");
-    }
-
-    for (const char* diameter : { "0.2", "0.4", "0.6", "0.8" }) {
-        const boost::filesystem::path path = machine_dir / (std::string("Snapmaker U1 (") + diameter + " nozzle).json");
+    const auto profiles = boost::filesystem::path(TEST_DATA_DIR).parent_path().parent_path() / "resources" / "profiles" / "Snapmaker";
+    auto read = [](const boost::filesystem::path &path) {
         INFO(path.string());
         std::ifstream stream(path.string());
         REQUIRE(stream.good());
-        nlohmann::json profile;
-        stream >> profile;
-        REQUIRE(profile.contains("before_layer_change_gcode"));
-        const std::string before_layer = profile.at("before_layer_change_gcode").get<std::string>();
-        CHECK(before_layer.find("TIMELAPSE_TAKE_FRAME") != std::string::npos);
-        CHECK(before_layer.find("{if timelapse_type != 2}") != std::string::npos);
-        CHECK(before_layer.find("supports_esp32_timelapse") == std::string::npos);
+        return nlohmann::json::parse(stream);
+    };
+    CHECK(read(profiles / "machine/fdm_U1.json").value("supports_esp32_timelapse", std::string("0")) == "0");
+    CHECK(read(profiles / "process/fdm_process_U1.json").at("timelapse_type") == "0");
+    CHECK(read(profiles / "process/fdm_process_U1_esp32.json").at("timelapse_type") == "2");
+    for (const char *diameter : {"0.2", "0.4", "0.6", "0.8"}) {
+        const std::string variant = std::string(" (") + diameter + " nozzle)";
+        const auto native = read(profiles / "machine" / ("Snapmaker U1" + variant + ".json"));
+        const auto external = read(profiles / "machine" / ("Snapmaker U1 ESP32" + variant + ".json"));
+        CHECK(native.value("supports_esp32_timelapse", std::string("0")) == "0");
+        CHECK(external.at("inherits") == native.at("name"));
+        CHECK(external.at("supports_esp32_timelapse") == "1");
+        CHECK(external.at("esp32_timelapse_gcode") == "ESP_TIMELAPSE_SHOT");
+        for (const char *hook : {"machine_start_gcode", "before_layer_change_gcode", "machine_end_gcode"})
+            CHECK(native.at(hook).get<std::string>().find("{if timelapse_type != 2}") != std::string::npos);
     }
 }
 

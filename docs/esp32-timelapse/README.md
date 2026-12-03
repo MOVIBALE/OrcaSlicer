@@ -38,10 +38,11 @@ The dwell defaults to 2000 ms and must not be lower. Larger values remain valid.
 
 - **Progressive**. Progressive takes in-place shots at infill turns or stroke ends within long layers and adds a final completion frame. Set the target from 2 to 1000 frames (default 300). Each shot waits at least 2000 ms. Progressive does not request a stabilization tower.
 
-Standard Snapmaker U1 profiles enable this capability and retain
-`TIMELAPSE_TAKE_FRAME`, so native and ESP32 capture can run together. Generic
-Klipper profiles may enable it by explicitly setting the six fields above. Profiles
-without the macro or box must keep `supports_esp32_timelapse=false`.
+A standard Snapmaker U1 printer preset defaults to native capture only. To use the
+external camera, select **Snapmaker U1 ESP32** with the matching nozzle and its
+matching process preset. ESP32 processes default to **Off**. Select Traditional,
+Smooth or Progressive to enable capture. Off suppresses the U1 start, frame and
+stop hooks. Generic Klipper profiles can opt in through the six printer settings.
 
 This work remains licensed under the repository's AGPL-3.0 license.
 

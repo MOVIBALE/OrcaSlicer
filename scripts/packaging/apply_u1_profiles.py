@@ -30,6 +30,11 @@ def guard_camera_command(template, command):
 def main(destination):
     manifest = destination / "Snapmaker.json"
     vendor = load(manifest)
+    # The desktop updater compares this four-part vendor version before loading system presets.
+    # A new pinned upstream version needs an explicitly reviewed overlay revision.
+    if vendor["version"] not in ("02.03.09.00", "02.03.09.01"):
+        raise ValueError(f"Unexpected Snapmaker vendor version {vendor['version']}")
+    vendor["version"] = "02.03.09.01"
     root = destination / "Snapmaker"
 
     def register(kind, profile):

@@ -347,6 +347,8 @@ set(lisbslic3r_sources
     PolygonTrimmer.hpp
     Polyline.cpp
     Polyline.hpp
+    BundledProfiles.cpp
+    BundledProfiles.hpp
     PresetBundle.cpp
     PresetBundle.hpp
     Preset.cpp

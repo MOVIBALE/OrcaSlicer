@@ -26,6 +26,7 @@
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/BundledProfiles.hpp"
 #include "libslic3r/FilamentColorLibrary.hpp"
 #include "common_func/common_func.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -292,7 +293,6 @@ struct PresetUpdater::priv
 
 	//BBS: refine preset update logic
 	bool install_bundles_rsrc(const std::vector<std::string>& bundles, bool snapshot) const;
-	void check_installed_vendor_profiles() const;
     Updates get_printer_config_updates(bool update = false) const;
 	Updates get_config_updates(const Semver& old_slic3r_version) const;
 	bool perform_updates(Updates &&updates, bool snapshot = true) const;
@@ -310,7 +310,7 @@ PresetUpdater::priv::priv()
 	enabled_version_check = true;
 	set_download_prefs(GUI::wxGetApp().app_config);
 	// Install indicies from resources. Only installs those that are either missing or older than in resources.
-	check_installed_vendor_profiles();
+    sync_bundled_profiles(rsrc_path, vendor_path, *GUI::wxGetApp().app_config, enabled_config_update);
     perform_updates(get_printer_config_updates(), false);
 	// Load indices from the cache directory.
 	//index_db = Index::load_db();
@@ -1319,134 +1319,12 @@ void PresetUpdater::priv::sync_printer_config(std::string http_url)
     }
 }
 
-bool PresetUpdater::priv::install_bundles_rsrc(const std::vector<std::string>& bundles, bool snapshot) const
+bool PresetUpdater::priv::install_bundles_rsrc(const std::vector<std::string>& bundles, bool /*snapshot*/) const
 {
-	Updates updates;
-
-	BOOST_LOG_TRIVIAL(info) << format("Installing %1% bundles from resources ...", bundles.size());
-
-	for (const auto &bundle : bundles) {
-		auto path_in_rsrc = (this->rsrc_path / bundle).replace_extension(".json");
-		auto path_in_vendors = (this->vendor_path / bundle).replace_extension(".json");
-		updates.updates.emplace_back(std::move(path_in_rsrc), std::move(path_in_vendors), Version(), bundle, "", "");
-
-        //BBS: add directory support
-        auto print_in_rsrc = this->rsrc_path / bundle;
-		auto print_in_vendors = this->vendor_path / bundle;
-        bool source_dir_valid = fs::exists(print_in_rsrc) && fs::is_directory(print_in_rsrc);
-        bool source_dir_has_entries = false;
-        if (source_dir_valid) {
-            source_dir_has_entries = (boost::filesystem::directory_iterator(print_in_rsrc) != boost::filesystem::directory_iterator());
-        }
-
-        // Guard against empty / missing source: never clear target unless we do have source content to copy.
-        if (source_dir_valid && source_dir_has_entries) {
-            fs::path print_folder(print_in_vendors);
-            if (fs::exists(print_folder))
-                fs::remove_all(print_folder);
-            fs::create_directories(print_folder);
-		    updates.updates.emplace_back(std::move(print_in_rsrc), std::move(print_in_vendors), Version(), bundle, "", "",[](const std::string name){
-            // return false if name is end with .stl, case insensitive
-            return boost::iends_with(name, ".stl") || boost::iends_with(name, ".png") || boost::iends_with(name, ".svg") ||
-                   boost::iends_with(name, ".jpeg") || boost::iends_with(name, ".jpg") || boost::iends_with(name, ".3mf");
-            }, false, true, true);
-        } else {
-            BOOST_LOG_TRIVIAL(warning) << "[Orca Updater]: skip vendor directory replace, source missing or empty: "
-                                       << print_in_rsrc.string();
-        }
-
-        // Rules files are not slicer presets; deploy even when full vendor dir sync was skipped above.
-        if (bundle == PresetBundle::SM_BUNDLE) {
-            {
-                fs::path rules_src = rsrc_path / bundle / "filament" / "filament_hot_bed_nozzles.json";
-                fs::path rules_dst = vendor_path / bundle / "filament" / "filament_hot_bed_nozzles.json";
-                if (fs::exists(rules_src)) {
-                    fs::create_directories(rules_dst.parent_path());
-                    updates.updates.emplace_back(std::move(rules_src), std::move(rules_dst), Version(), bundle, "", "", false, false, true);
-                }
-            }
-            {
-                fs::path rules_src = rsrc_path / bundle / "filament" / "filament_compatibility.json";
-                fs::path rules_dst = vendor_path / bundle / "filament" / "filament_compatibility.json";
-                if (fs::exists(rules_src)) {
-                    fs::create_directories(rules_dst.parent_path());
-                    updates.updates.emplace_back(std::move(rules_src), std::move(rules_dst), Version(), bundle, "", "", false, false, true);
-                }
-            }
-            {
-                // Vendor-shipped deployment data: holds the allow-list sections and sections.filament_order.
-                // Updates may replace the deployed copy; the running GUI re-reads the order only after a restart.
-                fs::path rules_src = rsrc_path / bundle / "filament" / "filament_allow_list.json";
-                fs::path rules_dst = vendor_path / bundle / "filament" / "filament_allow_list.json";
-                if (fs::exists(rules_src)) {
-                    fs::create_directories(rules_dst.parent_path());
-                    updates.updates.emplace_back(std::move(rules_src), std::move(rules_dst), Version(), bundle, "", "", false, false, true);
-                }
-            }
-        }
-	}
-
-	return perform_updates(std::move(updates), snapshot);
-}
-
-
-// Orca: copy/update the vendor profiles from resource to system folder
-void PresetUpdater::priv::check_installed_vendor_profiles() const
-{
-    BOOST_LOG_TRIVIAL(info) << "[Orca Updater]:Checking whether the profile from resource is newer";
-
-    AppConfig *app_config = GUI::wxGetApp().app_config;
-    const auto enabled_vendors = app_config->vendors();
-
-    std::set<std::string> bundles;
-    // Orca: always install filament library
-    bundles.insert(PresetBundle::ORCA_FILAMENT_LIBRARY);
-    for (auto &dir_entry : boost::filesystem::directory_iterator(rsrc_path)) {
-        const auto &path = dir_entry.path();
-        std::string file_path = path.string();
-        if (is_json_file(file_path)) {
-            const auto path_in_vendor = vendor_path / path.filename();
-            std::string vendor_name = path.filename().string();
-            // Remove the .json suffix.
-            vendor_name.erase(vendor_name.size() - 5);
-            if (bundles.find(vendor_name) != bundles.end())continue;
-
-            const auto is_vendor_enabled = (vendor_name == PresetBundle::SM_BUNDLE) // always update configs from resource to vendor for ORCA_DEFAULT_BUNDLE
-                                           || (enabled_vendors.find(vendor_name) != enabled_vendors.end());
-            if (enabled_config_update) {
-                if ( fs::exists(path_in_vendor)) {
-                    if (is_vendor_enabled) {
-                        Semver resource_ver = get_version_from_json(file_path);
-                        Semver vendor_ver = get_version_from_json(path_in_vendor.string());
-
-                        bool version_match = ((resource_ver.maj() == vendor_ver.maj()) && (resource_ver.min() == vendor_ver.min()));
-
-                        if (!version_match || (vendor_ver < resource_ver)) {
-                            BOOST_LOG_TRIVIAL(info) << "[Orca Updater]:found vendor "<<vendor_name<<" newer version "<<resource_ver.to_string() <<" from resource, old version "<<vendor_ver.to_string();
-                            bundles.insert(vendor_name);
-                        }
-                    }
-                    else {
-                        //need to be removed because not installed
-                        fs::remove(path_in_vendor);
-                        const auto path_of_vendor = vendor_path / vendor_name;
-                        if (fs::exists(path_of_vendor))
-                            fs::remove_all(path_of_vendor);
-                    }
-                }
-                else if (is_vendor_enabled) {
-                    bundles.insert(vendor_name);
-                }
-            }
-            else if (is_vendor_enabled) {
-                bundles.insert(vendor_name);
-            }
-        }
-    }
-
-    if (bundles.size() > 0) {
-        install_bundles_rsrc(std::vector(bundles.begin(), bundles.end()), false);
-    }
+    for (const auto &bundle : bundles)
+        if (!install_bundled_profile(rsrc_path, vendor_path, bundle))
+            return false;
+    return true;
 }
 
 Updates PresetUpdater::priv::get_printer_config_updates(bool update) const

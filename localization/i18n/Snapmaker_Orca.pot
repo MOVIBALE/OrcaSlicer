@@ -16259,15 +16259,6 @@ msgstr ""
 msgid "Pressure advance value when ramming"
 msgstr ""
 
-msgid "Ramming line width ratio"
-msgstr ""
-
-msgid "Enable change pressure advance when wiping"
-msgstr ""
-
-msgid "Pressure advance value when ramming"
-msgstr ""
-
 msgid "Z hop when moving to tower"
 msgstr ""
 
@@ -16308,7 +16299,7 @@ msgid "Bambu Studio is forked from PrusaSlicer by Prusa Research, which is from 
 msgstr ""
 
 msgid "Snapmaker Orca integrates some features from the 3D printing open-source community, with specific attributions provided in the code comments."
-msgstr "
+msgstr ""
 
 msgid "Snapmaker Orca is licensed under the GNU Affero General Public License, version 3."
 msgstr ""

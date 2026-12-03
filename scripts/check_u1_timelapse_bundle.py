@@ -92,22 +92,39 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slicer", type=Path, required=True)
     parser.add_argument("--stock-profiles", type=Path, required=True, help="Path to the pinned Profiles submodule")
+    parser.add_argument("--datadir", type=Path, help="Existing startup data directory with deployed system presets")
     parser.add_argument("--output", type=Path, required=True, help="New evidence directory")
     args = parser.parse_args()
     slicer = args.slicer.resolve()
-    profiles = slicer.parent / "resources/profiles"
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     temp = out / "tmp"
     temp.mkdir()
-    datadir = out / "data"
-    datadir.mkdir()
+    datadir = args.datadir.resolve() if args.datadir else out / "data"
+    profiles = datadir / "system" if args.datadir else slicer.parent / "resources/profiles"
+    if args.datadir:
+        if not (profiles / "Snapmaker.json").is_file():
+            parser.error("--datadir must contain deployed system presets")
+    else:
+        datadir.mkdir()
     env = dict(os.environ, SENTRY_DSN="", LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe",
                TEMP=str(temp), TMP=str(temp), LOCALAPPDATA=str(datadir), APPDATA=str(datadir))
-    write(out / "inheritance.json", inspect_chains(profiles))
+    chains = inspect_chains(profiles)
+    write(out / "inheritance.json", chains)
+    machines = {}
+    for diameter in ("0.2", "0.4", "0.6", "0.8"):
+        for backend in ("Snapmaker U1", "Snapmaker U1 ESP32"):
+            name = f"{backend} ({diameter} nozzle)"
+            machine = resolve(profiles, "Snapmaker", "machine", name)
+            default = machine["default_print_profile"]
+            cap = machine.get("supports_esp32_timelapse", "0")
+            assert cap == ("1" if backend.endswith("ESP32") else "0")
+            assert name in resolve(profiles, "Snapmaker", "process", default)["compatible_printers"]
+            machines[name] = dict(default_print_profile=default, capability=cap)
+    write(out / "machines.json", machines)
     cube = out / "cube27.stl"
     write_cube(cube)
-    cases = [("stock-default", None), ("native-default", None), ("native-off", "2"),
+    cases = [("stock-default", None), ("native-default", None), ("native-off", "2"), ("native-mixed", None),
              ("external-default", None), ("external-off", "2"), ("external-traditional", "0"),
              ("external-smooth", "1"), ("external-multi-smooth", "1"), ("external-progressive", "3"),
              ("bambu-X1 Carbon", None), ("bambu-P1S", None), ("bambu-A1", None)]
@@ -128,7 +145,13 @@ def main():
             machine_name = ("Snapmaker U1 ESP32" if case.startswith("external") else "Snapmaker U1") + " (0.4 nozzle)"
             process_name = resolve(root, vendor, "machine", machine_name)["default_print_profile"]
             filament_name = resolve(root, vendor, "machine", machine_name)["default_filament_profile"][0]
+        if case == "native-mixed":
+            process_name = "0.10 Mixed Layer Outer Nozzle2 Inner Nozzle1 @Snapmaker U1"
         machine = resolve(root, vendor, "machine", machine_name)
+        machine_overrides = {}
+        if case == "native-mixed":
+            machine_overrides["nozzle_diameter"] = ["0.4", "0.2", "0.4", "0.4"]
+            machine.update(machine_overrides)
         process = resolve(root, vendor, "process", process_name)
         filament = resolve(root, vendor, "filament", filament_name, profiles)
         assert machine_name in process.get("compatible_printers", [machine_name])
@@ -141,25 +164,30 @@ def main():
                              sparse_infill_filament="1", solid_infill_filament="1")
         for kind, value in (("machine", machine), ("process", dict(process, **overrides)), ("filament", filament)):
             write(dest / (kind + ".json"), value)
-        filaments = [str(dest / "filament.json")] * (2 if case == "external-multi-smooth" else 1)
+        filaments = [str(dest / "filament.json")] * (2 if case in ("external-multi-smooth", "native-mixed") else 1)
         cmd = list(map(str, [slicer, "--sw-renderer", "--datadir", datadir, "--slice", "0", "--outputdir", dest,
                             "--load-settings", str(dest / "machine.json") + ";" + str(dest / "process.json"),
                             "--load-filaments", ";".join(filaments), cube]))
         with (dest / "cli.log").open("wb") as log:
             run = subprocess.run(cmd, cwd=dest, env=env, stdout=log, stderr=subprocess.STDOUT)
         write(dest / "argv.json", dict(command=cmd, exit=run.returncode, machine=machine_name, process=process_name,
-                                       filament=filament_name, process_overrides=overrides, machine_overrides={}))
+                                       filament=filament_name, profile_root=str(root), process_overrides=overrides, machine_overrides=machine_overrides))
         run.check_returncode()
         row = measure(dest / "plate_1.gcode")
-        assert row["layers"] == 135, (case, row)
+        assert row["layers"] == (270 if case == "native-mixed" else 135), (case, row)
+        if case == "native-mixed":
+            gcode = (dest / "plate_1.gcode").read_text(encoding="utf-8")
+            assert process["mixed_nozzle_mode"] == "mixed_layer" and "; mixed_nozzle_mode = mixed_layer" in gcode
+            assert all(re.search(rf"^T{tool}\s*(?:;.*)?$", gcode, re.MULTILINE) for tool in (0, 1))
         if case.startswith("bambu"):
             assert row["esp"] == row["esp_wait_ms"] == 0 and row["bambu_camera"] > 0, case
         else:
             enabled = case.startswith("external") and mode in ("0", "1", "3")
-            native = enabled or case in ("stock-default", "native-default")
-            assert (row["start"], row["frame"], row["stop"]) == ((1, 135, 1) if native else (0, 0, 0)), (case, row)
+            native = enabled or case in ("stock-default", "native-default", "native-mixed")
+            assert (row["start"], row["frame"], row["stop"]) == ((1, row["layers"], 1) if native else (0, 0, 0)), (case, row)
             assert row["esp"] == (300 if mode == "3" else 135 if enabled else 0), case
-            assert (row["tower"] > 0) == (mode == "1"), case
+            if case != "native-mixed":  # Two-tool mixed printing can use its ordinary purge tower.
+                assert (row["tower"] > 0) == (mode == "1"), case
             if mode == "3":
                 assert (row["progressive"], row["final_frames"]) == (300, 1)
             if case == "external-multi-smooth":

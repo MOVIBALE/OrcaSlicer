@@ -1009,6 +1009,21 @@ static bool apply_printer_nozzle_diameters(const std::vector<double>& diameters)
     const Preset* target_preset = target_variant.empty() ? nullptr :
         preset_bundle->printers.find_system_preset_by_model_and_variant(printer_model, target_variant);
 
+    // U1 native and ESP32 presets describe the same physical model and nozzle.
+    // Keep the selected camera backend when the workstation changes nozzle size.
+    if (target_preset != nullptr && printer_model == "Snapmaker U1") {
+        const bool external = dynamic_print_config_supports_esp32_timelapse(current_config);
+        if (dynamic_print_config_supports_esp32_timelapse(target_preset->config) != external) {
+            const auto &presets = preset_bundle->printers.get_presets();
+            const auto match = std::find_if(presets.begin(), presets.end(), [&](const Preset &p) {
+                return p.is_system && p.config.opt_string("printer_model") == printer_model &&
+                       p.config.opt_string("printer_variant") == target_variant &&
+                       dynamic_print_config_supports_esp32_timelapse(p.config) == external;
+            });
+            if (match != presets.end())
+                target_preset = &*match;
+        }
+    }
     if (target_preset != nullptr && target_preset->name != preset_bundle->printers.get_selected_preset().name) {
         std::vector<std::string> transferable_options = preset_bundle->printers.current_dirty_options(true);
         transferable_options.erase(
